@@ -76,6 +76,7 @@
 
 #include "DeviceCore/DevManager.h"
 #include "slic3r/GUI/DeviceWeb/DeviceWebPage.hpp"
+#include "slic3r/GUI/CBGPU/CBGPUPage.hpp"
 
 #ifdef _WIN32
 #include <dbt.h>
@@ -1707,6 +1708,10 @@ void MainFrame::init_tabpanel()
         m_web_device = new DeviceWebPage(m_tabpanel);
         m_tabpanel->AddPage(m_web_device, _L("Filament Manager"), std::string("tab_filament_active"), std::string("tab_filament_active"), false);
     }
+
+    // CBGPU 3D Print Integration Page
+    m_cbgpu_page = new CBGPUPage(m_tabpanel, this);
+    m_tabpanel->AddPage(m_cbgpu_page, _L("CBGPU"), std::string("tab_monitor_active"), std::string("tab_monitor_active"), false);
 
     if (m_plater) {
         // Skip sync on_config_change here: GUI_App suspends it across MainFrame

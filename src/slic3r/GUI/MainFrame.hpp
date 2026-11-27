@@ -56,6 +56,7 @@ class MainFrame;
 class ParamsDialog;
 class FilamentGroupPopup;
 class DeviceWebPage;
+class CBGPUPage;
 
 enum QuickSlice
 {
@@ -243,6 +244,7 @@ public:
     bool get_mac_full_screen() { return m_mac_fullscreen; }
 #endif
     DeviceWebPage* web_device() const { return m_web_device; }
+    CBGPUPage* cbgpu_page() const { return m_cbgpu_page; }
     //BBS GUI refactor
     enum TabPosition
     {
@@ -257,6 +259,7 @@ public:
         toDebugTool        = 8,
         tpFilamentManager  = 9,
         tpWebDevice        = 10,
+        tpCBGPU            = 11,
     };
 
     //BBS: add slice&&print status update logic
@@ -430,6 +433,7 @@ public:
 
     CalibrationPanel*     m_calibration{ nullptr };
     DeviceWebPage*        m_web_device{ nullptr };
+    CBGPUPage*            m_cbgpu_page{ nullptr };
     WebViewPanel*         m_webview { nullptr };
     PrinterWebView*       m_printer_view{nullptr};
     wxLogWindow*          m_log_window { nullptr };
