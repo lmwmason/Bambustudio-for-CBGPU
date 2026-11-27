@@ -328,58 +328,103 @@ void CBGPUApiClient::complete_plate(const CBGPUPrintJob& job, int printer_id, Ca
 void CBGPUApiClient::fail_and_requeue_job(const CBGPUPrintJob& job, int printer_id, Callback callback) {
     const auto& config = CBGPUConfig::instance();
 
-    // 1. Reset job back to 'accepted' with null printer and timestamps
-    nlohmann::json job_updates;
-    job_updates["status"] = "accepted";
-    job_updates["printer_id"] = nullptr;
-    job_updates["started_at"] = nullptr;
-    job_updates["estimated_end_at"] = nullptr;
+    // 1. Try atomic RPC 'fail_print_job' first if available
+    std::string rpc_url = get_rest_url("/rpc/fail_print_job");
+    nlohmann::json rpc_payload;
+    rpc_payload["p_job_id"] = job.id;
+    rpc_payload["p_printer_id"] = printer_id;
 
-    std::string job_url = get_rest_url("/print_jobs?id=eq." + job.id);
-    Slic3r::Http http_job = Slic3r::Http::patch(job_url);
-    http_job.header("Content-Type", "application/json");
-    if (!config.supabase_anon_key.empty()) http_job.header("apikey", config.supabase_anon_key);
-    if (!config.access_token.empty()) http_job.header("Authorization", "Bearer " + config.access_token);
-    http_job.set_post_body(job_updates.dump());
+    Slic3r::Http http_rpc = Slic3r::Http::post(rpc_url);
+    http_rpc.header("Content-Type", "application/json");
+    if (!config.supabase_anon_key.empty()) http_rpc.header("apikey", config.supabase_anon_key);
+    if (!config.access_token.empty()) http_rpc.header("Authorization", "Bearer " + config.access_token);
+    http_rpc.set_post_body(rpc_payload.dump());
 
-    http_job.on_complete([this, printer_id, callback](std::string body, unsigned status) {
+    http_rpc.on_complete([this, job, printer_id, callback](std::string body, unsigned status) {
         if (status >= 200 && status < 300) {
-            // 2. Reset printer back to idle
-            if (printer_id > 0) {
-                const auto& cfg = CBGPUConfig::instance();
-                nlohmann::json printer_updates;
-                printer_updates["status"] = "idle";
-                printer_updates["current_job_id"] = nullptr;
-                printer_updates["started_at"] = nullptr;
-                printer_updates["estimated_end_at"] = nullptr;
-
-                std::string p_url = get_rest_url("/printers?id=eq." + std::to_string(printer_id));
-                Slic3r::Http http_p = Slic3r::Http::patch(p_url);
-                http_p.header("Content-Type", "application/json");
-                if (!cfg.supabase_anon_key.empty()) http_p.header("apikey", cfg.supabase_anon_key);
-                if (!cfg.access_token.empty()) http_p.header("Authorization", "Bearer " + cfg.access_token);
-                http_p.set_post_body(printer_updates.dump());
-
-                http_p.on_complete([callback](std::string b, unsigned s) {
-                    if (callback) callback(true, "Job reset to queue and printer released.");
-                });
-                http_p.on_error([callback](std::string b, std::string err, unsigned s) {
-                    if (callback) callback(true, "Job reset to queue, but printer release had warning: " + err);
-                });
-                http_p.perform();
-            } else {
-                if (callback) callback(true, "Job reset to queue.");
-            }
-        } else {
-            if (callback) callback(false, "Failed to requeue job (HTTP " + std::to_string(status) + "): " + body);
+            if (callback) callback(true, "Job reset to queue and printer released (via atomic RPC).");
+            return;
         }
+
+        // If RPC returned 404/not found, fallback to sequential REST PATCH
+        const auto& cfg = CBGPUConfig::instance();
+        nlohmann::json job_updates;
+        job_updates["status"] = "accepted";
+        job_updates["printer_id"] = nullptr;
+        job_updates["started_at"] = nullptr;
+        job_updates["estimated_end_at"] = nullptr;
+
+        std::string job_url = get_rest_url("/print_jobs?id=eq." + job.id);
+        Slic3r::Http http_job = Slic3r::Http::patch(job_url);
+        http_job.header("Content-Type", "application/json");
+        if (!cfg.supabase_anon_key.empty()) http_job.header("apikey", cfg.supabase_anon_key);
+        if (!cfg.access_token.empty()) http_job.header("Authorization", "Bearer " + cfg.access_token);
+        http_job.set_post_body(job_updates.dump());
+
+        http_job.on_complete([this, printer_id, callback](std::string b, unsigned s) {
+            if (s >= 200 && s < 300) {
+                if (printer_id > 0) {
+                    const auto& c = CBGPUConfig::instance();
+                    nlohmann::json printer_updates;
+                    printer_updates["status"] = "idle";
+                    printer_updates["current_job_id"] = nullptr;
+                    printer_updates["started_at"] = nullptr;
+                    printer_updates["estimated_end_at"] = nullptr;
+
+                    std::string p_url = get_rest_url("/printers?id=eq." + std::to_string(printer_id));
+                    Slic3r::Http http_p = Slic3r::Http::patch(p_url);
+                    http_p.header("Content-Type", "application/json");
+                    if (!c.supabase_anon_key.empty()) http_p.header("apikey", c.supabase_anon_key);
+                    if (!c.access_token.empty()) http_p.header("Authorization", "Bearer " + c.access_token);
+                    http_p.set_post_body(printer_updates.dump());
+
+                    http_p.on_complete([callback](std::string b2, unsigned s2) {
+                        if (callback) callback(true, "Job reset to queue and printer released.");
+                    });
+                    http_p.on_error([callback](std::string b2, std::string err2, unsigned s2) {
+                        if (callback) callback(true, "Job reset to queue, but printer release had warning: " + err2);
+                    });
+                    http_p.perform();
+                } else {
+                    if (callback) callback(true, "Job reset to queue.");
+                }
+            } else {
+                if (callback) callback(false, "Failed to requeue job (HTTP " + std::to_string(s) + "): " + b);
+            }
+        });
+
+        http_job.on_error([callback](std::string b, std::string error, unsigned s) {
+            if (callback) callback(false, "Network error (" + std::to_string(s) + "): " + error);
+        });
+
+        http_job.perform();
     });
 
-    http_job.on_error([callback](std::string body, std::string error, unsigned status) {
-        if (callback) callback(false, "Network error (" + std::to_string(status) + "): " + error);
+    http_rpc.on_error([this, job, printer_id, callback](std::string body, std::string error, unsigned status) {
+        // On network error with RPC endpoint, also fallback to REST PATCH
+        const auto& cfg = CBGPUConfig::instance();
+        nlohmann::json job_updates;
+        job_updates["status"] = "accepted";
+        job_updates["printer_id"] = nullptr;
+        job_updates["started_at"] = nullptr;
+        job_updates["estimated_end_at"] = nullptr;
+
+        std::string job_url = get_rest_url("/print_jobs?id=eq." + job.id);
+        Slic3r::Http http_job = Slic3r::Http::patch(job_url);
+        http_job.header("Content-Type", "application/json");
+        if (!cfg.supabase_anon_key.empty()) http_job.header("apikey", cfg.supabase_anon_key);
+        if (!cfg.access_token.empty()) http_job.header("Authorization", "Bearer " + cfg.access_token);
+        http_job.set_post_body(job_updates.dump());
+        http_job.on_complete([callback](std::string b, unsigned s) {
+            if (callback) callback(true, "Job reset to queue.");
+        });
+        http_job.on_error([callback](std::string b, std::string err, unsigned s) {
+            if (callback) callback(false, "Network error (" + std::to_string(s) + "): " + err);
+        });
+        http_job.perform();
     });
 
-    http_job.perform();
+    http_rpc.perform();
 }
 
 } // namespace GUI
