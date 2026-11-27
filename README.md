@@ -1,53 +1,75 @@
-![image](https://user-images.githubusercontent.com/106916061/179006347-497d24c0-9bd6-45b7-8c49-d5cc8ecfe5d7.png)
-# BambuStudio
-Bambu Studio is a cutting-edge, feature-rich slicing software.  
-It contains project-based workflows, systematically optimized slicing algorithms, and an easy-to-use graphic interface, bringing users an incredibly smooth printing experience.
+# BambuStudio for CBGPU
 
-Prebuilt Windows, macOS 64-bit and Linux releases are available through the [github releases page](https://github.com/bambulab/BambuStudio/releases/).
+> A customized fork of [BambuStudio](https://github.com/bambulab/BambuStudio) with CBGPU-specific modifications.
 
-Bambu Studio is based on [PrusaSlicer](https://github.com/prusa3d/PrusaSlicer) by Prusa Research, which is from [Slic3r](https://github.com/Slic3r/Slic3r) by Alessandro Ranellucci and the RepRap community.
+---
 
-See the [wiki](https://github.com/bambulab/BambuStudio/wiki) and the [documentation directory](https://github.com/bambulab/BambuStudio/tree/master/doc) for more information.
+## 📌 About
 
-# What are Bambu Studio's main features?
-Key features are:
-- Basic slicing features & GCode viewer
-- Multiple plates management
-- Remote control & monitoring
-- Auto-arrange objects
-- Auto-orient objects
-- Hybrid/Tree/Normal support types, Customized support
-- multi-material printing and rich painting tools
-- multi-platform (Win/Mac/Linux) support
-- Global/Object/Part level slicing parameters
+This project is a fork of [bambulab/BambuStudio](https://github.com/bambulab/BambuStudio), modified for CBGPU use cases.  
+It is designed to track upstream BambuStudio releases and merge updates while maintaining custom patches.
 
-Other major features are:
-- Advanced cooling logic controlling fan speed and dynamic print speed
-- Auto brim according to mechanical analysis
-- Support arc path(G2/G3)
-- Support STEP format
-- Assembly & explosion view
-- Flushing transition-filament into infill/object during filament change
+## 🌿 Branch Structure
 
-# How to compile
-Following platforms are currently supported to compile:
-- Windows 64-bit, [Compile Guide](https://github.com/bambulab/BambuStudio/wiki/Windows-Compile-Guide)
-- Mac 64-bit, [Compile Guide](https://github.com/bambulab/BambuStudio/wiki/Mac-Compile-Guide)
-- Linux, [Compile Guide](https://github.com/bambulab/BambuStudio/wiki/Linux-Compile-Guide)
-  - currently we only provide linux appimages on [github releases](https://github.com/bambulab/BambuStudio/releases) for Ubuntu/Fedora, and a [flathub version](https://flathub.org/apps/com.bambulab.BambuStudio) can be used for all the linux platforms
+| Branch | Purpose |
+|---|---|
+| `main` | Synced with upstream `bambulab/BambuStudio:master` + our custom changes applied |
+| `develop` | Active development branch for CBGPU customizations |
+| `upstream-sync` | Mirrors upstream `bambulab/BambuStudio:master` exactly (do not commit here) |
+| `feature/*` | Individual feature branches, merged into `develop` |
 
-# Report issue
-You can add an issue to the [github tracker](https://github.com/bambulab/BambuStudio/issues) if **it isn't already present.**
+## 🔄 Syncing with Upstream BambuStudio
 
-# License
-Bambu Studio is licensed under the GNU Affero General Public License, version 3. Bambu Studio is based on PrusaSlicer by PrusaResearch.
+When a new BambuStudio version is released:
 
-PrusaSlicer is licensed under the GNU Affero General Public License, version 3. PrusaSlicer is owned by Prusa Research. PrusaSlicer is originally based on Slic3r by Alessandro Ranellucci.
+```bash
+# 1. Fetch latest upstream
+git fetch upstream
 
-Slic3r is licensed under the GNU Affero General Public License, version 3. Slic3r was created by Alessandro Ranellucci with the help of many other contributors.
+# 2. Update upstream-sync branch
+git checkout upstream-sync
+git merge upstream/master
 
-The GNU Affero General Public License, version 3 ensures that if you use any part of this software in any way (even behind a web server), your software must be released under the same license.
+# 3. Merge into main
+git checkout main
+git merge upstream-sync
 
-The bambu networking plugin is based on non-free libraries. It is optional to the Bambu Studio and provides extended networking functionalities for users.
-By default, after installing Bambu Studio without the networking plugin, you can initiate printing through the SD card after slicing is completed.
+# 4. Resolve any conflicts, then merge into develop
+git checkout develop
+git merge main
+```
 
+## 🛠️ Development Workflow
+
+```bash
+# Create a new feature
+git checkout develop
+git checkout -b feature/your-feature-name
+
+# ... make changes ...
+
+git add .
+git commit -m "feat: your feature description"
+
+# Merge back into develop
+git checkout develop
+git merge feature/your-feature-name
+```
+
+## 📋 Remotes
+
+| Remote | URL |
+|---|---|
+| `origin` | https://github.com/lmwmason/Bambustudio-for-CBGPU |
+| `upstream` | https://github.com/bambulab/BambuStudio |
+
+## 📄 License
+
+This project is based on BambuStudio and inherits its **GNU General Public License v2.0 (GPL-2.0)** license.  
+See [LICENSE](./LICENSE) for details.
+
+As required by GPL-2.0, all source code modifications are made publicly available in this repository.
+
+---
+
+*Based on BambuStudio by [Bambu Lab](https://bambulab.com)*
