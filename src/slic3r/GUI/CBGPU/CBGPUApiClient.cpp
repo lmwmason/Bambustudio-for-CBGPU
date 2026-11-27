@@ -39,21 +39,24 @@ std::string CBGPUApiClient::get_rest_url(const std::string& path) const {
     const auto& config = CBGPUConfig::instance();
     std::string base = config.supabase_url;
     if (!base.empty() && base.back() == '/') base.pop_back();
-    return base + "/rest/v1" + path;
+    std::string prefix = (base.find("/backend") != std::string::npos) ? "" : "/backend";
+    return base + prefix + "/rest/v1" + path;
 }
 
 std::string CBGPUApiClient::get_storage_url(const std::string& bucket, const std::string& path) const {
     const auto& config = CBGPUConfig::instance();
     std::string base = config.supabase_url;
     if (!base.empty() && base.back() == '/') base.pop_back();
-    return base + "/storage/v1/object/" + bucket + "/" + path;
+    std::string prefix = (base.find("/backend") != std::string::npos) ? "" : "/backend";
+    return base + prefix + "/storage/v1/object/" + bucket + "/" + path;
 }
 
 std::string CBGPUApiClient::get_auth_url(const std::string& path) const {
     const auto& config = CBGPUConfig::instance();
     std::string base = config.supabase_url;
     if (!base.empty() && base.back() == '/') base.pop_back();
-    return base + "/auth/v1" + path;
+    std::string prefix = (base.find("/backend") != std::string::npos) ? "" : "/backend";
+    return base + prefix + "/auth/v1" + path;
 }
 
 void CBGPUApiClient::login(const std::string& email, const std::string& password, Callback callback) {

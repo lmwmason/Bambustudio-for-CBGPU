@@ -17,8 +17,8 @@ public:
     bool is_logged_in() const { return !access_token.empty(); }
     void logout();
 
-    std::string supabase_url{"https://api.cbgpu.com"};
-    std::string supabase_anon_key;
+    std::string supabase_url{"https://cbgpu.com"};
+    std::string supabase_anon_key{"sb_publishable_fWE68mJ0qDMA0CdgU2D5nK_7jWO2mVR"};
     std::string access_token;
     std::string refresh_token;
     std::string user_id;
