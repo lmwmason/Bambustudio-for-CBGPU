@@ -291,7 +291,8 @@ void CBGPUApiClient::complete_plate(const CBGPUPrintJob& job, int printer_id, Ca
     if (!config.access_token.empty()) http_job.header("Authorization", "Bearer " + config.access_token);
     http_job.set_post_body(job_updates.dump());
 
-    http_job.on_complete([this, printer_id, is_final, callback](std::string body, unsigned status) {
+    const int plate_count = job.plate_count;
+    http_job.on_complete([this, printer_id, is_final, callback, new_completed, plate_count](std::string body, unsigned status) {
         if (status >= 200 && status < 300) {
             if (is_final && printer_id > 0) {
                 // Printer moves to 'done' (awaiting collection)
@@ -314,7 +315,7 @@ void CBGPUApiClient::complete_plate(const CBGPUPrintJob& job, int printer_id, Ca
                 });
                 http_p.perform();
             } else {
-                if (callback) callback(true, "Plate completed (" + std::to_string(job_updates["plates_completed"].get<int>()) + "/" + std::to_string(job.plate_count) + ")");
+                if (callback) callback(true, "Plate completed (" + std::to_string(new_completed) + "/" + std::to_string(plate_count) + ")");
             }
         } else {
             if (callback) callback(false, "Failed to update plate status (HTTP " + std::to_string(status) + "): " + body);
