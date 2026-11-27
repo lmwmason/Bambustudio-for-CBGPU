@@ -43,6 +43,8 @@ concurrency:
 jobs:
   build_all:
     name: Build All
+    permissions:
+      contents: write
     strategy:
       fail-fast: false
       matrix:

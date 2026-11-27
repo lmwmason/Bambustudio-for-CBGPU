@@ -173,9 +173,10 @@ jobs:
             cd deps/build
             tar -czvf BambuStudio_dep_${{ inputs.os }}_$(date +"%Y%m%d").tar.gz destdir
 
-      # Upload Artifacts
+      # Upload Artifacts (optional, continue-on-error to avoid failing on free quota limit)
       - name: Upload Mac ${{ inputs.arch }} artifacts
         if: inputs.os == 'macos-15-intel' || inputs.os == 'macos-15' || inputs.os == 'macos-26'
+        continue-on-error: true
         uses: actions/upload-artifact@v6
         with:
           name: BambuStudio_dep_mac_${{ inputs.arch }}_${{ env.date }}
@@ -188,6 +189,7 @@ jobs:
 
       - name: Upload Windows artifacts
         if: inputs.os == 'windows-latest'
+        continue-on-error: true
         uses: actions/upload-artifact@v6
         with:
           name: BambuStudio_dep_win64_${{ env.date }}
@@ -195,6 +197,7 @@ jobs:
 
       - name: Upload Windows ARM64/ARM64EC artifacts
         if: inputs.os == 'windows-11-arm'
+        continue-on-error: true
         uses: actions/upload-artifact@v6
         with:
           name: BambuStudio_dep_win-${{ inputs.arch }}_${{ env.date }}
@@ -202,6 +205,7 @@ jobs:
 
       - name: Upload Ubuntu artifacts
         if: ${{ ! env.ACT && (inputs.os == 'ubuntu-22.04' || inputs.os == 'ubuntu-24.04' || inputs.os == 'ubuntu-26.04') }}
+        continue-on-error: true
         uses: actions/upload-artifact@v6
         with:
           name: BambuStudio_dep_${{ inputs.os }}_${{ env.date }}

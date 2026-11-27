@@ -18,6 +18,8 @@ jobs:
   build_bambu:
     name: Build BambuStudio
     runs-on: ${{ inputs.os }}
+    permissions:
+      contents: write
     env:
       date:
       ver:
@@ -107,6 +109,7 @@ jobs:
 
       - name: Upload artifacts mac
         if: inputs.os == 'macos-15-intel' || inputs.os == 'macos-15' || inputs.os == 'macos-26'
+        continue-on-error: true
         uses: actions/upload-artifact@v6
         with:
           name: BambuStudio_Mac_${{inputs.arch}}_${{ env.ver }}
@@ -178,6 +181,7 @@ jobs:
 
       - name: Upload artifacts Win zip
         if: inputs.os == 'windows-latest'
+        continue-on-error: true
         uses: actions/upload-artifact@v6
         with:
           name: BambuStudio_Windows_${{ env.ver }}_portable
@@ -185,6 +189,7 @@ jobs:
 
       - name: Upload artifacts Win ARM64 zip
         if: inputs.os == 'windows-11-arm'
+        continue-on-error: true
         uses: actions/upload-artifact@v6
         with:
           name: BambuStudio_Windows_${{ env.ver }}_${{ inputs.arch }}_portable
@@ -220,10 +225,24 @@ jobs:
 
       - name: Upload artifacts Ubuntu
         if: ${{ ! env.ACT && (inputs.os == 'ubuntu-22.04' || inputs.os == 'ubuntu-24.04' || inputs.os == 'ubuntu-26.04') }}
+        continue-on-error: true
         uses: actions/upload-artifact@v6
         with:
           name: BambuStudio_${{inputs.os}}_${{ env.ver }}
           path: './build/Bambu_Studio_${{inputs.os}}_${{ env.ver }}.AppImage'
+
+      - name: Publish GitHub Release (Bypasses Artifact Quota Limit)
+        if: ${{ ! env.ACT && (inputs.os == 'ubuntu-22.04' || inputs.os == 'ubuntu-24.04') }}
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: continuous
+          name: "BambuStudio for CBGPU (Latest Build)"
+          body: "Automated continuous build for BambuStudio with CBGPU 3D Print Integration."
+          draft: false
+          prerelease: false
+          files: './build/Bambu_Studio_*.AppImage'
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       # - name: Deploy Ubuntu release
       #   if: ${{ ! env.ACT && github.ref == 'refs/heads/main' && inputs.os == 'ubuntu-22.04' }}
