@@ -32,6 +32,7 @@ private:
 
     void on_login_clicked(wxCommandEvent& event);
     void on_logout_clicked(wxCommandEvent& event);
+    void on_settings_clicked(wxCommandEvent& event);
     void on_refresh_clicked(wxCommandEvent& event);
     void on_load_to_plater_clicked(wxCommandEvent& event);
     void on_start_print_clicked(wxCommandEvent& event);

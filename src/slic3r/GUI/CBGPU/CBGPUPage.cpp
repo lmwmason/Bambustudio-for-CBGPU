@@ -19,6 +19,7 @@ namespace GUI {
 
 enum {
     ID_CBGPU_LOGIN = wxID_HIGHEST + 2001,
+    ID_CBGPU_SETTINGS,
     ID_CBGPU_REFRESH,
     ID_CBGPU_LOAD,
     ID_CBGPU_START,
@@ -29,6 +30,7 @@ enum {
 
 wxBEGIN_EVENT_TABLE(CBGPUPage, wxPanel)
     EVT_BUTTON(ID_CBGPU_LOGIN, CBGPUPage::on_login_clicked)
+    EVT_BUTTON(ID_CBGPU_SETTINGS, CBGPUPage::on_settings_clicked)
     EVT_BUTTON(ID_CBGPU_REFRESH, CBGPUPage::on_refresh_clicked)
     EVT_BUTTON(ID_CBGPU_LOAD, CBGPUPage::on_load_to_plater_clicked)
     EVT_BUTTON(ID_CBGPU_START, CBGPUPage::on_start_print_clicked)
@@ -75,9 +77,11 @@ void CBGPUPage::create_ui() {
 
     m_auth_btn = new wxButton(this, ID_CBGPU_LOGIN, wxT("Login"));
     m_refresh_btn = new wxButton(this, ID_CBGPU_REFRESH, wxT("Refresh"));
+    wxButton* settings_btn = new wxButton(this, ID_CBGPU_SETTINGS, wxT("Settings"));
 
     top_sizer->Add(title, 0, wxALIGN_CENTER_VERTICAL | wxRIGHT, 15);
     top_sizer->Add(m_status_label, 1, wxALIGN_CENTER_VERTICAL | wxRIGHT, 15);
+    top_sizer->Add(settings_btn, 0, wxALIGN_CENTER_VERTICAL | wxRIGHT, 8);
     top_sizer->Add(m_refresh_btn, 0, wxALIGN_CENTER_VERTICAL | wxRIGHT, 8);
     top_sizer->Add(m_auth_btn, 0, wxALIGN_CENTER_VERTICAL);
 
@@ -246,6 +250,24 @@ CBGPUPrintJob* CBGPUPage::get_selected_job() {
     if (item == -1) return nullptr;
 
     return reinterpret_cast<CBGPUPrintJob*>(cur_list->GetItemData(item));
+}
+
+void CBGPUPage::on_settings_clicked(wxCommandEvent& event) {
+    auto& config = CBGPUConfig::instance();
+
+    wxTextEntryDialog url_dlg(this, wxT("Enter CBGPU Supabase API URL:"), wxT("CBGPU Server Settings"), wxString::FromUTF8(config.supabase_url.c_str()));
+    if (url_dlg.ShowModal() != wxID_OK) return;
+    config.supabase_url = url_dlg.GetValue().ToStdString();
+
+    wxTextEntryDialog key_dlg(this, wxT("Enter CBGPU Supabase Anon Key (Public Key):"), wxT("CBGPU Server Settings"), wxString::FromUTF8(config.supabase_anon_key.c_str()));
+    if (key_dlg.ShowModal() != wxID_OK) return;
+    config.supabase_anon_key = key_dlg.GetValue().ToStdString();
+
+    config.save();
+    wxMessageBox(wxT("Settings saved successfully!"), wxT("Notice"), wxOK | wxICON_INFORMATION);
+    if (config.is_logged_in()) {
+        refresh_data();
+    }
 }
 
 void CBGPUPage::on_login_clicked(wxCommandEvent& event) {
