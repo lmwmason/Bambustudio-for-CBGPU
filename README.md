@@ -9,6 +9,16 @@
 This project is a fork of [bambulab/BambuStudio](https://github.com/bambulab/BambuStudio), modified for CBGPU use cases.  
 It is designed to track upstream BambuStudio releases and merge updates while maintaining custom patches.
 
+## 🚀 Features (CBGPU 3D Print Integration)
+
+This fork adds direct integration with the **CBGPU 3D Printing Service Platform**:
+
+- **Native CBGPU Tab**: A dedicated tab added to the top navigation bar of BambuStudio alongside Prepare, Preview, and Device.
+- **CBGPU Auth & Account Sync**: Seamlessly log in using your CBGPU credentials.
+- **One-Click Load to Plater ("딸깍" 로드)**: Automatically download requested 3MF / STL files from CBGPU Storage and load them directly into the BambuStudio 3D Plater with matching material and slicing presets.
+- **Multi-Plate Tracking**: Track multi-plate print jobs plate by plate (`plates_completed`), transitioning to `done` upon completion.
+- **Fail & Requeue Support**: If a print fails midway (adhesion loss, nozzle clog, filament exhaustion), click **"Fail & Requeue"** to atomically reset the job back to the `accepted` queue and free the printer back to `idle`.
+
 ## 🌿 Branch Structure
 
 | Branch | Purpose |
