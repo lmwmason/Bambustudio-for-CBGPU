@@ -42,7 +42,8 @@ wxEND_EVENT_TABLE()
 CBGPUPage::CBGPUPage(wxWindow* parent, MainFrame* main_frame)
     : wxPanel(parent, wxID_ANY), m_main_frame(main_frame), m_refresh_timer(this, ID_CBGPU_TIMER)
 {
-    SetBackgroundColour(wxColour(248, 249, 250));
+    // CBGPU Dark Theme: Deep Dark Charcoal Background (#111214)
+    SetBackgroundColour(wxColour(17, 18, 20));
     CBGPUConfig::instance().load();
     create_ui();
     update_login_status_ui();
@@ -64,20 +65,42 @@ CBGPUPage::~CBGPUPage() {
 void CBGPUPage::create_ui() {
     wxBoxSizer* main_sizer = new wxBoxSizer(wxVERTICAL);
 
-    // 1. Top bar: Title, User info, Login/Logout, Refresh
+    // CBGPU Palette Constants (Matching CBGPU Flutter app & Web dark theme)
+    const wxColour col_bg(17, 18, 20);         // #111214
+    const wxColour col_tile(27, 28, 32);       // #1B1C20
+    const wxColour col_tile2(41, 42, 47);      // #292A2F
+    const wxColour col_ink(243, 238, 232);     // #F3EEE8
+    const wxColour col_muted(165, 165, 172);   // Muted text
+    const wxColour col_brand(242, 140, 40);    // #F28C28 (CBGPU Signature Brand Orange)
+    const wxColour col_danger(255, 107, 107);  // #FF6B6B (CBGPU Danger Soft)
+
+    // 1. Top bar: Title with brand color, User info, Buttons
+    wxPanel* top_panel = new wxPanel(this, wxID_ANY);
+    top_panel->SetBackgroundColour(col_tile);
+
     wxBoxSizer* top_sizer = new wxBoxSizer(wxHORIZONTAL);
-    wxStaticText* title = new wxStaticText(this, wxID_ANY, wxT("CBGPU 3D Printing Manager"));
+    wxStaticText* title = new wxStaticText(top_panel, wxID_ANY, wxT("CBGPU 3D Printing Manager"));
+    title->SetForegroundColour(col_brand);
     wxFont title_font = title->GetFont();
     title_font.SetPointSize(title_font.GetPointSize() + 4);
     title_font.SetWeight(wxFONTWEIGHT_BOLD);
     title->SetFont(title_font);
 
-    m_status_label = new wxStaticText(this, wxID_ANY, wxT("Checking login..."));
-    m_status_label->SetForegroundColour(wxColour(100, 100, 100));
+    m_status_label = new wxStaticText(top_panel, wxID_ANY, wxT("Checking login..."));
+    m_status_label->SetForegroundColour(col_muted);
 
-    m_auth_btn = new wxButton(this, ID_CBGPU_LOGIN, wxT("Login"));
-    m_refresh_btn = new wxButton(this, ID_CBGPU_REFRESH, wxT("Refresh"));
-    wxButton* settings_btn = new wxButton(this, ID_CBGPU_SETTINGS, wxT("Settings"));
+    wxButton* settings_btn = new wxButton(top_panel, ID_CBGPU_SETTINGS, wxT("Settings"));
+    settings_btn->SetBackgroundColour(col_tile2);
+    settings_btn->SetForegroundColour(col_ink);
+
+    m_refresh_btn = new wxButton(top_panel, ID_CBGPU_REFRESH, wxT("Refresh"));
+    m_refresh_btn->SetBackgroundColour(col_tile2);
+    m_refresh_btn->SetForegroundColour(col_ink);
+
+    m_auth_btn = new wxButton(top_panel, ID_CBGPU_LOGIN, wxT("Login"));
+    m_auth_btn->SetBackgroundColour(col_brand);
+    m_auth_btn->SetForegroundColour(col_bg);
+    m_auth_btn->SetFont(m_auth_btn->GetFont().Bold());
 
     top_sizer->Add(title, 0, wxALIGN_CENTER_VERTICAL | wxRIGHT, 15);
     top_sizer->Add(m_status_label, 1, wxALIGN_CENTER_VERTICAL | wxRIGHT, 15);
@@ -85,13 +108,22 @@ void CBGPUPage::create_ui() {
     top_sizer->Add(m_refresh_btn, 0, wxALIGN_CENTER_VERTICAL | wxRIGHT, 8);
     top_sizer->Add(m_auth_btn, 0, wxALIGN_CENTER_VERTICAL);
 
-    main_sizer->Add(top_sizer, 0, wxEXPAND | wxALL, 12);
+    top_panel->SetSizer(top_sizer);
+    main_sizer->Add(top_panel, 0, wxEXPAND | wxALL, 12);
 
     // 2. Sub-notebook tabs: Queued, In-Progress, Completed, Printers
     m_sub_notebook = new wxNotebook(this, wxID_ANY);
+    m_sub_notebook->SetBackgroundColour(col_bg);
+    m_sub_notebook->SetForegroundColour(col_ink);
+
+    auto style_list = [&](wxListCtrl* list) {
+        list->SetBackgroundColour(col_tile);
+        list->SetForegroundColour(col_ink);
+    };
 
     // Tab 1: Queued Requests (Pending / Accepted)
     m_queue_list = new wxListCtrl(m_sub_notebook, wxID_ANY, wxDefaultPosition, wxDefaultSize, wxLC_REPORT | wxLC_SINGLE_SEL);
+    style_list(m_queue_list);
     m_queue_list->InsertColumn(0, wxT("ID"), wxLIST_FORMAT_LEFT, 80);
     m_queue_list->InsertColumn(1, wxT("File Name"), wxLIST_FORMAT_LEFT, 200);
     m_queue_list->InsertColumn(2, wxT("Mode"), wxLIST_FORMAT_CENTER, 90);
@@ -103,6 +135,7 @@ void CBGPUPage::create_ui() {
 
     // Tab 2: Printing
     m_printing_list = new wxListCtrl(m_sub_notebook, wxID_ANY, wxDefaultPosition, wxDefaultSize, wxLC_REPORT | wxLC_SINGLE_SEL);
+    style_list(m_printing_list);
     m_printing_list->InsertColumn(0, wxT("ID"), wxLIST_FORMAT_LEFT, 80);
     m_printing_list->InsertColumn(1, wxT("File Name"), wxLIST_FORMAT_LEFT, 200);
     m_printing_list->InsertColumn(2, wxT("Printer"), wxLIST_FORMAT_CENTER, 80);
@@ -112,6 +145,7 @@ void CBGPUPage::create_ui() {
 
     // Tab 3: Completed
     m_done_list = new wxListCtrl(m_sub_notebook, wxID_ANY, wxDefaultPosition, wxDefaultSize, wxLC_REPORT | wxLC_SINGLE_SEL);
+    style_list(m_done_list);
     m_done_list->InsertColumn(0, wxT("ID"), wxLIST_FORMAT_LEFT, 80);
     m_done_list->InsertColumn(1, wxT("File Name"), wxLIST_FORMAT_LEFT, 200);
     m_done_list->InsertColumn(2, wxT("Material"), wxLIST_FORMAT_LEFT, 120);
@@ -120,6 +154,7 @@ void CBGPUPage::create_ui() {
 
     // Tab 4: Printers Status
     m_printer_list = new wxListCtrl(m_sub_notebook, wxID_ANY, wxDefaultPosition, wxDefaultSize, wxLC_REPORT | wxLC_SINGLE_SEL);
+    style_list(m_printer_list);
     m_printer_list->InsertColumn(0, wxT("ID"), wxLIST_FORMAT_LEFT, 60);
     m_printer_list->InsertColumn(1, wxT("Printer Name"), wxLIST_FORMAT_LEFT, 160);
     m_printer_list->InsertColumn(2, wxT("Status"), wxLIST_FORMAT_CENTER, 120);
@@ -129,27 +164,41 @@ void CBGPUPage::create_ui() {
     main_sizer->Add(m_sub_notebook, 1, wxEXPAND | wxLEFT | wxRIGHT | wxBOTTOM, 12);
 
     // 3. Bottom Action Bar: Load, Start Print, Plate Done, Fail & Requeue
+    wxPanel* action_panel = new wxPanel(this, wxID_ANY);
+    action_panel->SetBackgroundColour(col_tile);
+
     wxBoxSizer* action_sizer = new wxBoxSizer(wxHORIZONTAL);
 
-    m_btn_load = new wxButton(this, ID_CBGPU_LOAD, wxT("Load to Plater"));
+    // Primary action: Load to Plater (CBGPU Brand Accent Orange Button)
+    m_btn_load = new wxButton(action_panel, ID_CBGPU_LOAD, wxT("Load to Plater"));
+    m_btn_load->SetBackgroundColour(col_brand);
+    m_btn_load->SetForegroundColour(col_bg);
+    m_btn_load->SetFont(m_btn_load->GetFont().Bold());
     m_btn_load->SetToolTip(wxT("Download 3MF/STL and load into BambuStudio plater"));
 
-    m_btn_start = new wxButton(this, ID_CBGPU_START, wxT("Mark as Printing"));
+    m_btn_start = new wxButton(action_panel, ID_CBGPU_START, wxT("Mark as Printing"));
+    m_btn_start->SetBackgroundColour(col_tile2);
+    m_btn_start->SetForegroundColour(col_ink);
     m_btn_start->SetToolTip(wxT("Record job start on selected printer in CBGPU"));
 
-    m_btn_plate_done = new wxButton(this, ID_CBGPU_PLATE_DONE, wxT("Plate Done"));
+    m_btn_plate_done = new wxButton(action_panel, ID_CBGPU_PLATE_DONE, wxT("Plate Done"));
+    m_btn_plate_done->SetBackgroundColour(col_tile2);
+    m_btn_plate_done->SetForegroundColour(col_ink);
     m_btn_plate_done->SetToolTip(wxT("Increment completed plate or finish job"));
 
-    m_btn_fail_requeue = new wxButton(this, ID_CBGPU_FAIL_REQUEUE, wxT("Fail & Requeue"));
-    m_btn_fail_requeue->SetForegroundColour(wxColour(200, 30, 30));
+    m_btn_fail_requeue = new wxButton(action_panel, ID_CBGPU_FAIL_REQUEUE, wxT("Fail & Requeue"));
+    m_btn_fail_requeue->SetBackgroundColour(col_tile2);
+    m_btn_fail_requeue->SetForegroundColour(col_danger);
+    m_btn_fail_requeue->SetFont(m_btn_fail_requeue->GetFont().Bold());
     m_btn_fail_requeue->SetToolTip(wxT("If print fails, reset job back to queue and free printer"));
 
-    action_sizer->Add(m_btn_load, 0, wxRIGHT, 10);
-    action_sizer->Add(m_btn_start, 0, wxRIGHT, 10);
-    action_sizer->Add(m_btn_plate_done, 0, wxRIGHT, 10);
-    action_sizer->Add(m_btn_fail_requeue, 0);
+    action_sizer->Add(m_btn_load, 0, wxALL, 8);
+    action_sizer->Add(m_btn_start, 0, wxTOP | wxBOTTOM | wxRIGHT, 8);
+    action_sizer->Add(m_btn_plate_done, 0, wxTOP | wxBOTTOM | wxRIGHT, 8);
+    action_sizer->Add(m_btn_fail_requeue, 0, wxTOP | wxBOTTOM | wxRIGHT, 8);
 
-    main_sizer->Add(action_sizer, 0, wxEXPAND | wxLEFT | wxRIGHT | wxBOTTOM, 12);
+    action_panel->SetSizer(action_sizer);
+    main_sizer->Add(action_panel, 0, wxEXPAND | wxLEFT | wxRIGHT | wxBOTTOM, 12);
 
     SetSizer(main_sizer);
     Layout();
