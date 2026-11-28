@@ -99,7 +99,7 @@ void CgButton::on_paint(wxPaintEvent&) {
     default:
         fill = m_hover && en ? kTile2 : kTile; edge = kEdge; text = en ? kInk : kT60; break;
     }
-    draw_round(dc, r.Deflate(0), r.height / 2.0, fill, edge);
+    draw_round(dc, r, r.height / 2.0, fill, edge);
     dc.SetFont(GetFont());
     dc.SetTextForeground(text);
     wxSize te = dc.GetTextExtent(m_label);
