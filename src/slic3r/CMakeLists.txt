@@ -656,6 +656,8 @@ set(SLIC3R_GUI_SOURCES
     GUI/CBGPU/CBGPUApiClient.cpp
     GUI/CBGPU/CBGPUPage.hpp
     GUI/CBGPU/CBGPUPage.cpp
+    GUI/CBGPU/CBGPUDashboard.hpp
+    GUI/CBGPU/CBGPUDashboard.cpp
     GUI/CalibrationWizard.hpp
     GUI/CalibrationWizard.cpp
     GUI/CalibrationWizardPage.cpp

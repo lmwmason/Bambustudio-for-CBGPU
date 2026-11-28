@@ -57,6 +57,7 @@ class ParamsDialog;
 class FilamentGroupPopup;
 class DeviceWebPage;
 class CBGPUPage;
+class CBGPUDashboard;
 
 enum QuickSlice
 {
@@ -434,6 +435,7 @@ public:
     CalibrationPanel*     m_calibration{ nullptr };
     DeviceWebPage*        m_web_device{ nullptr };
     CBGPUPage*            m_cbgpu_page{ nullptr };
+    CBGPUDashboard*       m_cbgpu_dashboard{ nullptr };
     WebViewPanel*         m_webview { nullptr };
     PrinterWebView*       m_printer_view{nullptr};
     wxLogWindow*          m_log_window { nullptr };

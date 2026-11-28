@@ -28,6 +28,10 @@ public:
 
     void refresh_data();
 
+    // Lets the Home dashboard mirror our data without polling the server a second time.
+    using DataListener = std::function<void(const std::vector<CBGPUPrintJob>&, const std::vector<CBGPUPrinter>&, bool logged_in)>;
+    void set_data_listener(DataListener l);
+
 private:
     void create_ui();
     void update_login_status_ui();
@@ -76,6 +80,8 @@ private:
     // Detail text
     wxStaticText* m_detail_text{nullptr};
     wxStaticBitmap* m_preview{nullptr};
+    DataListener m_listener;
+    void notify_listener();
     wxString m_last_msg; // last action result, shown in the status line instead of a modal popup
 
     // Cached data

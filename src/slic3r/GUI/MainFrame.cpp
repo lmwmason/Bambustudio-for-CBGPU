@@ -77,6 +77,7 @@
 #include "DeviceCore/DevManager.h"
 #include "slic3r/GUI/DeviceWeb/DeviceWebPage.hpp"
 #include "slic3r/GUI/CBGPU/CBGPUPage.hpp"
+#include "slic3r/GUI/CBGPU/CBGPUDashboard.hpp"
 
 #ifdef _WIN32
 #include <dbt.h>
@@ -1639,7 +1640,11 @@ void MainFrame::init_tabpanel()
                 select_tab(MainFrame::tpHome);
                 m_webview->load_url(url);
             });
-            m_tabpanel->AddPage(m_webview, "", "tab_home_active", "tab_home_active", false);
+            // Home shows the CBGPU print dashboard. The Bambu community webview stays alive (other code
+            // still talks to m_webview) but is never shown.
+            m_webview->Hide();
+            m_cbgpu_dashboard = new CBGPUDashboard(m_tabpanel, [this]() { if (m_cbgpu_page) select_tab(static_cast<wxPanel*>(m_cbgpu_page)); });
+            m_tabpanel->AddPage(m_cbgpu_dashboard, "", "tab_home_active", "tab_home_active", false);
             m_tabpanel->SetPageToolTip(tpHome, _L("Home"));
         }
         {
@@ -1712,6 +1717,10 @@ void MainFrame::init_tabpanel()
     // CBGPU 3D Print Integration Page
     m_cbgpu_page = new CBGPUPage(m_tabpanel, this);
     m_tabpanel->AddPage(m_cbgpu_page, _L("CBGPU"), std::string("tab_monitor_active"), std::string("tab_monitor_active"), false);
+    if (m_cbgpu_dashboard)
+        m_cbgpu_page->set_data_listener([this](const std::vector<CBGPUPrintJob>& jobs, const std::vector<CBGPUPrinter>& printers, bool logged_in) {
+            if (m_cbgpu_dashboard) m_cbgpu_dashboard->update(jobs, printers, logged_in);
+        });
 
     if (m_plater) {
         // Skip sync on_config_change here: GUI_App suspends it across MainFrame

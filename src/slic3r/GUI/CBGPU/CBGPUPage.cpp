@@ -243,6 +243,15 @@ void CBGPUPage::update_login_status_ui() {
     }
 }
 
+void CBGPUPage::set_data_listener(DataListener l) {
+    m_listener = std::move(l);
+    notify_listener();
+}
+
+void CBGPUPage::notify_listener() {
+    if (m_listener) m_listener(m_jobs, m_printers, CBGPUConfig::instance().is_logged_in());
+}
+
 void CBGPUPage::refresh_data() {
     if (!CBGPUConfig::instance().is_logged_in()) return;
 
@@ -298,6 +307,7 @@ void CBGPUPage::fetch_all(bool allow_retry) {
                     m_printer_list->SetItem(item, 2, wxString::FromUTF8(p.status.c_str()));
                     m_printer_list->SetItem(item, 3, wxString::FromUTF8(p.current_job_id.c_str()));
                 }
+                notify_listener();
             }
         });
     });
@@ -350,6 +360,7 @@ void CBGPUPage::update_lists_ui() {
         }
     }
     update_actions();
+    notify_listener();
 }
 
 std::shared_ptr<CBGPUPrintJob> CBGPUPage::get_selected_job() {
@@ -659,7 +670,7 @@ void CBGPUPage::on_fail_requeue_clicked(wxCommandEvent& event) {
 }
 
 void CBGPUPage::on_timer(wxTimerEvent& event) {
-    if (CBGPUConfig::instance().is_logged_in() && IsShown()) {
+    if (CBGPUConfig::instance().is_logged_in()) {
         refresh_data();
     }
 }
