@@ -132,7 +132,7 @@ void CBGPUDashboard::update(const std::vector<CBGPUPrintJob>& jobs, const std::v
         }
 
         auto* cs = new wxBoxSizer(wxVERTICAL);
-        cs->Add(text(card, U(p.name), Label::Head_14, kInk, kTile2), 0, wxLEFT | wxRIGHT | wxTOP, 16);
+        cs->Add(text(card, printer_name_en(p.name), Label::Head_14, kInk, kTile2), 0, wxLEFT | wxRIGHT | wxTOP, 16);
         cs->Add(text(card, status_label_ko(p.status), Label::Head_12, sc, kTile2), 0, wxLEFT | wxRIGHT | wxTOP, 4);
         cs->Add(text(card, detail, Label::Body_12, over(kInk, 158, kTile2), kTile2), 0, wxALL, 16);
         card->SetSizer(cs);

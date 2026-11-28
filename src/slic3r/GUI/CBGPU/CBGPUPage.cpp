@@ -9,6 +9,7 @@
 #include <wx/msgdlg.h>
 #include <wx/textdlg.h>
 #include <wx/choicdlg.h>
+#include <wx/filedlg.h>
 #include <wx/app.h>
 #include <wx/image.h>
 #include <wx/zipstrm.h>
@@ -311,7 +312,7 @@ void CBGPUPage::update_lists_ui() {
             for (const auto& j : m_jobs) if (j.id == pr.current_job_id) { sub = name(j); break; }
             if (!pr.estimated_end_at.empty()) meta = K("Est. ") + format_time(pr.estimated_end_at);
         } else if (pr.status == "maintenance") sub = K("Maintenance");
-        printer_rows.push_back({std::to_string(pr.id), U(pr.name), sub, meta, status_label_ko(pr.status), status_color(pr.status)});
+        printer_rows.push_back({std::to_string(pr.id), printer_name_en(pr.name), sub, meta, status_label_ko(pr.status), status_color(pr.status)});
     }
 
     m_queue_list->SetRows(std::move(queue));
@@ -498,11 +499,23 @@ void CBGPUPage::load_job_to_plater(std::shared_ptr<CBGPUPrintJob> job, std::func
         },
         [this, job, on_loaded](bool success, const std::string& path, const std::string& err) {
             wxTheApp->CallAfter([this, job, on_loaded, success, path, err]() {
+                std::string file = path;
                 if (!success) {
-                    wxMessageBox(K("Could not download the file.\n\n") + U(err), K("Download failed"), wxOK | wxICON_ERROR);
-                    m_last_msg = K("Download failed");
-                    update_login_status_ui();
-                    return;
+                    // The server may refuse the file; let the user pick the same file from disk instead of being stuck.
+                    int pick = wxMessageBox(K("Could not download the file.\n\n") + U(err) + K("\n\nOpen the file from your computer instead?"),
+                                            K("Download failed"), wxYES_NO | wxICON_ERROR);
+                    if (pick != wxYES) {
+                        m_last_msg = K("Download failed");
+                        update_login_status_ui();
+                        return;
+                    }
+                    wxFileDialog fd(this, K("Select the print file"), wxEmptyString, U(job->file_name), wxT("3MF / G-code (*.3mf;*.gcode)|*.3mf;*.gcode|All files|*.*"), wxFD_OPEN | wxFD_FILE_MUST_EXIST);
+                    if (fd.ShowModal() != wxID_OK) {
+                        m_last_msg = K("Download failed");
+                        update_login_status_ui();
+                        return;
+                    }
+                    file = fd.GetPath().ToUTF8().data();
                 }
                 Plater* plater = m_main_frame ? m_main_frame->plater() : nullptr;
                 if (!plater) {
@@ -513,21 +526,21 @@ void CBGPUPage::load_job_to_plater(std::shared_ptr<CBGPUPrintJob> job, std::func
 
                 m_main_frame->select_tab(MainFrame::TabPosition::tp3DEditor);
 
-                std::string lower = path;
+                std::string lower = file;
                 std::transform(lower.begin(), lower.end(), lower.begin(), [](unsigned char c) { return std::tolower(c); });
                 bool is_3mf = lower.size() >= 4 && lower.compare(lower.size() - 4, 4, ".3mf") == 0;
                 bool ok;
                 if (is_3mf) {
                     // Opens the file as the current project; wxID_CANCEL means the user declined to close the open one.
-                    ok = plater->load_project(wxString::FromUTF8(path.c_str())) != wxID_CANCEL;
+                    ok = plater->load_project(wxString::FromUTF8(file.c_str())) != wxID_CANCEL;
                 } else {
-                    ok = !plater->load_files(std::vector<std::string>{path}).empty();
+                    ok = !plater->load_files(std::vector<std::string>{file}).empty();
                 }
                 m_last_msg = ok ? K("Loaded into the Plater") : K("Load failed or was cancelled");
                 update_login_status_ui();
                 if (ok && on_loaded) on_loaded();
                 if (!ok)
-                    wxMessageBox(K("Could not load into the Plater.\nFile: ") + U(path), K("Load failed"), wxOK | wxICON_ERROR);
+                    wxMessageBox(K("Could not load into the Plater.\nFile: ") + U(file), K("Load failed"), wxOK | wxICON_ERROR);
             });
         }
     );
@@ -553,7 +566,7 @@ void CBGPUPage::ask_printer_and_start(std::shared_ptr<CBGPUPrintJob> job) {
     int default_idx = -1;
     for (size_t i = 0; i < m_printers.size(); ++i) {
         const auto& p = m_printers[i];
-        printer_choices.Add(wxString::Format(wxT("#%d  %s  (%s)"), p.id, U(p.name), status_label_ko(p.status)));
+        printer_choices.Add(wxString::Format(wxT("#%d  %s  (%s)"), p.id, printer_name_en(p.name), status_label_ko(p.status)));
         if (p.status == "idle" && (p.id == job->preferred_printer_id || default_idx < 0)) default_idx = (int) i;
     }
 

@@ -21,6 +21,8 @@ wxColour with_alpha(const wxColour& c, int alpha);   // for gc drawing
 wxColour over(const wxColour& fg, int alpha, const wxColour& bg); // opaque blend, for wxStaticText colours
 
 wxString format_time(const std::string& iso_utc);    // "2026-11-28T02:27:58Z" -> local "11-28 11:27"
+// Printer names are stored in Korean ("프린터1"); show them as "Printer 1".
+wxString printer_name_en(const std::string& name);
 wxString status_label_ko(const std::string& status);
 wxColour status_color(const std::string& status);
 

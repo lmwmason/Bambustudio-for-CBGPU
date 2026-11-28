@@ -28,6 +28,16 @@ wxString format_time(const std::string& iso) {
     return dt.Format(wxT("%m-%d %H:%M"));
 }
 
+wxString printer_name_en(const std::string& name) {
+    static const std::string ko = "\xED\x94\x84\xEB\xA6\xB0\xED\x84\xB0"; // "프린터"
+    if (name.compare(0, ko.size(), ko) == 0) {
+        std::string rest = name.substr(ko.size());
+        while (!rest.empty() && rest.front() == ' ') rest.erase(0, 1);
+        return wxString::FromUTF8(("Printer " + rest).c_str());
+    }
+    return wxString::FromUTF8(name.c_str());
+}
+
 wxString status_label_ko(const std::string& s) {
     if (s == "pending") return wxString::FromUTF8("Requested");
     if (s == "accepted") return wxString::FromUTF8("Accepted");
