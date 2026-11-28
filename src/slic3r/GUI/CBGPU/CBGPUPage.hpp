@@ -11,6 +11,9 @@
 #include <wx/timer.h>
 #include <wx/notebook.h>
 #include <vector>
+#include <memory>
+#include <functional>
+#include <wx/statbmp.h>
 #include "CBGPUModels.hpp"
 
 namespace Slic3r {
@@ -39,8 +42,16 @@ private:
     void on_plate_done_clicked(wxCommandEvent& event);
     void on_fail_requeue_clicked(wxCommandEvent& event);
     void on_timer(wxTimerEvent& event);
+    void on_job_selected(wxListEvent& event);
+    void on_job_activated(wxListEvent& event);
+    void load_job_to_plater(std::shared_ptr<CBGPUPrintJob> job, std::function<void()> on_loaded = {});
+    void ask_printer_and_start(std::shared_ptr<CBGPUPrintJob> job);
+    void update_actions();
+    void fetch_all(bool allow_retry);
+    void show_preview(std::shared_ptr<CBGPUPrintJob> job);
+    void on_tab_changed(wxBookCtrlEvent& event);
 
-    CBGPUPrintJob* get_selected_job();
+    std::shared_ptr<CBGPUPrintJob> get_selected_job();
 
     MainFrame* m_main_frame{nullptr};
     wxTimer m_refresh_timer;
@@ -64,6 +75,8 @@ private:
 
     // Detail text
     wxStaticText* m_detail_text{nullptr};
+    wxStaticBitmap* m_preview{nullptr};
+    wxString m_last_msg; // last action result, shown in the status line instead of a modal popup
 
     // Cached data
     std::vector<CBGPUPrintJob> m_jobs;

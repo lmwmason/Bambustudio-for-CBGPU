@@ -19,6 +19,13 @@ public:
 
     static CBGPUApiClient& instance();
 
+    // Local cache location of a job's file (sanitized name); same path download_job_file writes to.
+    static std::string cache_file_path(const CBGPUPrintJob& job);
+
+    // Renews the access token via the refresh token when it expires within 5 min (or `force`).
+    // cb(false) means the session is gone (refresh token rejected) and the user was logged out.
+    void ensure_session(bool force, std::function<void(bool ok)> cb);
+
     void login(const std::string& email, const std::string& password, Callback callback);
 
     void fetch_print_jobs(JobsCallback callback);

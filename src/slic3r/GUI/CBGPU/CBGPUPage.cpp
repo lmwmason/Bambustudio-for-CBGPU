@@ -11,6 +11,11 @@
 #include <wx/app.h>
 #include <wx/log.h>
 #include <boost/filesystem.hpp>
+#include <algorithm>
+#include <wx/image.h>
+#include <wx/zipstrm.h>
+#include <wx/wfstream.h>
+#include <cctype>
 
 namespace fs = boost::filesystem;
 
@@ -37,6 +42,9 @@ wxBEGIN_EVENT_TABLE(CBGPUPage, wxPanel)
     EVT_BUTTON(ID_CBGPU_PLATE_DONE, CBGPUPage::on_plate_done_clicked)
     EVT_BUTTON(ID_CBGPU_FAIL_REQUEUE, CBGPUPage::on_fail_requeue_clicked)
     EVT_TIMER(ID_CBGPU_TIMER, CBGPUPage::on_timer)
+    EVT_LIST_ITEM_SELECTED(wxID_ANY, CBGPUPage::on_job_selected)
+    EVT_NOTEBOOK_PAGE_CHANGED(wxID_ANY, CBGPUPage::on_tab_changed)
+    EVT_LIST_ITEM_ACTIVATED(wxID_ANY, CBGPUPage::on_job_activated)
 wxEND_EVENT_TABLE()
 
 CBGPUPage::CBGPUPage(wxWindow* parent, MainFrame* main_frame)
@@ -163,6 +171,17 @@ void CBGPUPage::create_ui() {
 
     main_sizer->Add(m_sub_notebook, 1, wxEXPAND | wxLEFT | wxRIGHT | wxBOTTOM, 12);
 
+    wxBoxSizer* detail_sizer = new wxBoxSizer(wxHORIZONTAL);
+    m_preview = new wxStaticBitmap(this, wxID_ANY, wxBitmap(1, 1));
+    m_preview->SetMinSize(wxSize(180, 180));
+    m_preview->Hide();
+    m_detail_text = new wxStaticText(this, wxID_ANY, wxT("Select a request to see details. Double-click a row to load it into the Plater."));
+    m_detail_text->SetForegroundColour(col_ink);
+    m_detail_text->SetBackgroundColour(col_bg);
+    detail_sizer->Add(m_preview, 0, wxRIGHT, 12);
+    detail_sizer->Add(m_detail_text, 1, wxALIGN_CENTER_VERTICAL);
+    main_sizer->Add(detail_sizer, 0, wxEXPAND | wxLEFT | wxRIGHT | wxBOTTOM, 12);
+
     // 3. Bottom Action Bar: Load, Start Print, Plate Done, Fail & Requeue
     wxPanel* action_panel = new wxPanel(this, wxID_ANY);
     action_panel->SetBackgroundColour(col_tile);
@@ -176,10 +195,10 @@ void CBGPUPage::create_ui() {
     m_btn_load->SetFont(m_btn_load->GetFont().Bold());
     m_btn_load->SetToolTip(wxT("Download 3MF/STL and load into BambuStudio plater"));
 
-    m_btn_start = new wxButton(action_panel, ID_CBGPU_START, wxT("Mark as Printing"));
+    m_btn_start = new wxButton(action_panel, ID_CBGPU_START, wxT("Start Printing"));
     m_btn_start->SetBackgroundColour(col_tile2);
     m_btn_start->SetForegroundColour(col_ink);
-    m_btn_start->SetToolTip(wxT("Record job start on selected printer in CBGPU"));
+    m_btn_start->SetToolTip(wxT("Load the file into the Plater, then pick a printer and mark the job as printing"));
 
     m_btn_plate_done = new wxButton(action_panel, ID_CBGPU_PLATE_DONE, wxT("Plate Done"));
     m_btn_plate_done->SetBackgroundColour(col_tile2);
@@ -200,15 +219,23 @@ void CBGPUPage::create_ui() {
     action_panel->SetSizer(action_sizer);
     main_sizer->Add(action_panel, 0, wxEXPAND | wxLEFT | wxRIGHT | wxBOTTOM, 12);
 
+    for (wxButton* b : {m_btn_load, m_btn_start, m_btn_plate_done, m_btn_fail_requeue, m_auth_btn, m_refresh_btn, settings_btn})
+        b->SetMinSize(wxSize(-1, 34)); // same height everywhere
+
     SetSizer(main_sizer);
     Layout();
+    update_actions();
 }
 
 void CBGPUPage::update_login_status_ui() {
     const auto& config = CBGPUConfig::instance();
     if (config.is_logged_in()) {
         std::string display_name = config.full_name.empty() ? config.user_email : config.full_name;
-        m_status_label->SetLabel(wxString::Format(wxT("Logged in: %s"), wxString::FromUTF8(display_name.c_str())));
+        int waiting = 0, printing = 0;
+        for (const auto& j : m_jobs) { waiting += (j.is_pending() || j.is_accepted()); printing += j.is_printing(); }
+        wxString line = wxString::Format(wxT("%s  |  %d waiting  |  %d printing"), wxString::FromUTF8(display_name.c_str()), waiting, printing);
+        if (!m_last_msg.empty()) line += wxT("  |  ") + m_last_msg;
+        m_status_label->SetLabel(line);
         m_auth_btn->SetLabel(wxT("Logout"));
     } else {
         m_status_label->SetLabel(wxT("Not logged in. Please log in to manage print requests."));
@@ -221,12 +248,38 @@ void CBGPUPage::refresh_data() {
 
     m_status_label->SetLabel(wxT("Updating requests..."));
 
-    CBGPUApiClient::instance().fetch_print_jobs([this](bool success, const std::vector<CBGPUPrintJob>& jobs, const std::string& err) {
-        wxTheApp->CallAfter([this, success, jobs, err]() {
+    // Renew the token first when it is about to expire (also covers an app restart after >1h).
+    CBGPUApiClient::instance().ensure_session(false, [this](bool ok) {
+        wxTheApp->CallAfter([this, ok]() {
+            if (!ok) {
+                m_jobs.clear();
+                m_printers.clear();
+                update_lists_ui();
+                update_login_status_ui();
+                m_status_label->SetLabel(wxT("Session expired. Please log in again."));
+                return;
+            }
+            fetch_all(true);
+        });
+    });
+}
+
+void CBGPUPage::fetch_all(bool allow_retry) {
+    CBGPUApiClient::instance().fetch_print_jobs([this, allow_retry](bool success, const std::vector<CBGPUPrintJob>& jobs, const std::string& err) {
+        wxTheApp->CallAfter([this, success, jobs, err, allow_retry]() {
             if (success) {
                 m_jobs = jobs;
                 update_lists_ui();
                 update_login_status_ui();
+            } else if (allow_retry && err.find("(401)") != std::string::npos) {
+                // Token rejected despite looking valid (clock skew, revoked): force one refresh and retry once.
+                CBGPUApiClient::instance().ensure_session(true, [this](bool ok) {
+                    wxTheApp->CallAfter([this, ok]() {
+                        if (ok) fetch_all(false);
+                        else { update_login_status_ui(); m_status_label->SetLabel(wxT("Session expired. Please log in again.")); }
+                    });
+                });
+                return;
             } else {
                 m_status_label->SetLabel(wxString::Format(wxT("Fetch error: %s"), wxString::FromUTF8(err.c_str())));
             }
@@ -251,6 +304,8 @@ void CBGPUPage::refresh_data() {
 }
 
 void CBGPUPage::update_lists_ui() {
+    auto prev = get_selected_job();
+    const std::string prev_id = prev ? prev->id : std::string();
     m_queue_list->DeleteAllItems();
     m_printing_list->DeleteAllItems();
     m_done_list->DeleteAllItems();
@@ -258,6 +313,12 @@ void CBGPUPage::update_lists_ui() {
     long q_idx = 0;
     long p_idx = 0;
     long d_idx = 0;
+
+    // Re-select the previously selected job so the 30s auto-refresh doesn't wipe the user's choice.
+    auto reselect = [&prev_id](wxListCtrl* l, const CBGPUPrintJob& job, long item) {
+        if (!prev_id.empty() && job.id == prev_id)
+            l->SetItemState(item, wxLIST_STATE_SELECTED | wxLIST_STATE_FOCUSED, wxLIST_STATE_SELECTED | wxLIST_STATE_FOCUSED);
+    };
 
     for (const auto& job : m_jobs) {
         if (job.is_pending() || job.is_accepted()) {
@@ -270,6 +331,7 @@ void CBGPUPage::update_lists_ui() {
             m_queue_list->SetItem(item, 5, wxString::FromUTF8(job.status.c_str()));
             m_queue_list->SetItem(item, 6, wxString::FromUTF8(job.created_at.c_str()));
             m_queue_list->SetItemData(item, reinterpret_cast<wxUIntPtr>(&job));
+            reselect(m_queue_list, job, item);
         } else if (job.is_printing()) {
             long item = m_printing_list->InsertItem(p_idx++, wxString::FromUTF8(job.id.substr(0, 8).c_str()));
             m_printing_list->SetItem(item, 1, wxString::FromUTF8(job.file_name.c_str()));
@@ -277,17 +339,20 @@ void CBGPUPage::update_lists_ui() {
             m_printing_list->SetItem(item, 3, wxString::Format(wxT("%d / %d"), job.plates_completed, job.plate_count));
             m_printing_list->SetItem(item, 4, wxString::FromUTF8(job.estimated_end_at.c_str()));
             m_printing_list->SetItemData(item, reinterpret_cast<wxUIntPtr>(&job));
+            reselect(m_printing_list, job, item);
         } else if (job.is_done()) {
             long item = m_done_list->InsertItem(d_idx++, wxString::FromUTF8(job.id.substr(0, 8).c_str()));
             m_done_list->SetItem(item, 1, wxString::FromUTF8(job.file_name.c_str()));
             m_done_list->SetItem(item, 2, wxString::FromUTF8(job.material.c_str()));
             m_done_list->SetItem(item, 3, wxString::FromUTF8(job.completed_at.c_str()));
             m_done_list->SetItemData(item, reinterpret_cast<wxUIntPtr>(&job));
+            reselect(m_done_list, job, item);
         }
     }
+    update_actions();
 }
 
-CBGPUPrintJob* CBGPUPage::get_selected_job() {
+std::shared_ptr<CBGPUPrintJob> CBGPUPage::get_selected_job() {
     int sel_tab = m_sub_notebook->GetSelection();
     wxListCtrl* cur_list = nullptr;
     if (sel_tab == 0) cur_list = m_queue_list;
@@ -298,7 +363,8 @@ CBGPUPrintJob* CBGPUPage::get_selected_job() {
     long item = cur_list->GetNextItem(-1, wxLIST_NEXT_ALL, wxLIST_STATE_SELECTED);
     if (item == -1) return nullptr;
 
-    return reinterpret_cast<CBGPUPrintJob*>(cur_list->GetItemData(item));
+    // Copy: m_jobs is replaced on every refresh, so a raw pointer dangles across modal dialogs/async callbacks.
+    return std::make_shared<CBGPUPrintJob>(*reinterpret_cast<CBGPUPrintJob*>(cur_list->GetItemData(item)));
 }
 
 void CBGPUPage::on_settings_clicked(wxCommandEvent& event) {
@@ -313,7 +379,7 @@ void CBGPUPage::on_settings_clicked(wxCommandEvent& event) {
     config.supabase_anon_key = key_dlg.GetValue().ToStdString();
 
     config.save();
-    wxMessageBox(wxT("Settings saved successfully!"), wxT("Notice"), wxOK | wxICON_INFORMATION);
+    m_last_msg = wxT("Settings saved");
     if (config.is_logged_in()) {
         refresh_data();
     }
@@ -341,10 +407,11 @@ void CBGPUPage::on_login_clicked(wxCommandEvent& event) {
 
     m_status_label->SetLabel(wxT("Signing in to CBGPU..."));
 
+    m_last_msg.clear();
     CBGPUApiClient::instance().login(email, password, [this](bool success, const std::string& msg) {
         wxTheApp->CallAfter([this, success, msg]() {
             if (success) {
-                wxMessageBox(wxT("CBGPU login successful!"), wxT("Success"), wxOK | wxICON_INFORMATION);
+                m_last_msg = wxT("Logged in");
                 update_login_status_ui();
                 refresh_data();
             } else {
@@ -359,13 +426,91 @@ void CBGPUPage::on_refresh_clicked(wxCommandEvent& event) {
     refresh_data();
 }
 
+void CBGPUPage::on_job_selected(wxListEvent& event) {
+    auto job = get_selected_job();
+    if (!job || !m_detail_text) return;
+    wxString txt = wxString::Format(wxT("%s (%s) | %s | %s | %s / %s | plates: %d | preferred printer: %s\nPurpose: %s\nNotes: %s"),
+        wxString::FromUTF8(job->file_name.c_str()), wxString::FromUTF8(job->mode.c_str()),
+        wxString::FromUTF8(job->user_email.c_str()), wxString::FromUTF8(job->created_at.c_str()),
+        wxString::FromUTF8(job->material.c_str()), wxString::FromUTF8(job->color.c_str()), job->plate_count,
+        job->preferred_printer_id > 0 ? wxString::Format(wxT("#%d"), job->preferred_printer_id) : wxString(wxT("-")),
+        wxString::FromUTF8(job->purpose.c_str()), wxString::FromUTF8(job->notes.c_str()));
+    m_detail_text->SetLabel(txt);
+    show_preview(job);
+    update_actions();
+    Layout();
+}
+
+void CBGPUPage::on_tab_changed(wxBookCtrlEvent& event) {
+    update_actions();
+    event.Skip();
+}
+
+// Show only the actions that make sense for the selected job, so there is always an obvious next step.
+void CBGPUPage::update_actions() {
+    if (!m_sub_notebook || !m_btn_load) return;
+    const int tab = m_sub_notebook->GetSelection();
+    const bool has_sel = tab >= 0 && tab <= 2 && get_selected_job() != nullptr;
+    m_btn_start->Show(tab == 0);
+    m_btn_plate_done->Show(tab == 1);
+    m_btn_fail_requeue->Show(tab == 1);
+    m_btn_load->Show(tab <= 2);
+    for (wxButton* b : {m_btn_start, m_btn_plate_done, m_btn_fail_requeue, m_btn_load}) b->Enable(has_sel);
+    m_btn_load->GetParent()->Layout();
+}
+
+// Thumbnail from the 3mf's own metadata (plate/thumbnail png). Downloads the file once if not cached yet.
+void CBGPUPage::show_preview(std::shared_ptr<CBGPUPrintJob> job) {
+    auto apply = [this, id = job->id](const std::string& path) {
+        auto cur = get_selected_job();
+        if (!cur || cur->id != id) return; // selection moved on
+        wxImage img;
+        wxFFileInputStream in(wxString::FromUTF8(path.c_str()));
+        if (in.IsOk()) {
+            wxZipInputStream zip(in);
+            std::unique_ptr<wxZipEntry> e;
+            while ((e.reset(zip.GetNextEntry())), e) {
+                wxString n = e->GetName();
+                if (n.Lower().EndsWith(wxT(".png")) && (n.Contains(wxT("plate_1")) || n.Contains(wxT("thumbnail")))) {
+                    wxImage tmp;
+                    if (tmp.LoadFile(zip, wxBITMAP_TYPE_PNG)) { img = tmp; break; }
+                }
+            }
+        }
+        if (img.IsOk()) {
+            const int h = 180, w = std::max(1, img.GetWidth() * h / std::max(1, img.GetHeight()));
+            m_preview->SetBitmap(wxBitmap(img.Scale(w, h, wxIMAGE_QUALITY_HIGH)));
+            m_preview->Show();
+        } else {
+            m_preview->Hide();
+        }
+        Layout();
+    };
+    m_preview->Hide();
+    std::string lower = job->file_name;
+    std::transform(lower.begin(), lower.end(), lower.begin(), [](unsigned char c) { return std::tolower(c); });
+    if (lower.size() < 4 || lower.compare(lower.size() - 4, 4, ".3mf") != 0 || job->file_path.empty()) return;
+    const std::string path = CBGPUApiClient::cache_file_path(*job);
+    if (fs::exists(path)) { apply(path); return; }
+    CBGPUApiClient::instance().download_job_file(*job, nullptr, [apply](bool ok, const std::string& p, const std::string&) {
+        if (ok) wxTheApp->CallAfter([apply, p]() { apply(p); });
+    });
+}
+
+void CBGPUPage::on_job_activated(wxListEvent& event) {
+    if (auto job = get_selected_job()) load_job_to_plater(job);
+}
+
 void CBGPUPage::on_load_to_plater_clicked(wxCommandEvent& event) {
-    CBGPUPrintJob* job = get_selected_job();
+    auto job = get_selected_job();
     if (!job) {
         wxMessageBox(wxT("Please select a print job from the list first."), wxT("Notice"), wxOK | wxICON_WARNING);
         return;
     }
+    load_job_to_plater(job);
+}
 
+void CBGPUPage::load_job_to_plater(std::shared_ptr<CBGPUPrintJob> job, std::function<void()> on_loaded) {
     m_status_label->SetLabel(wxString::Format(wxT("Downloading %s..."), wxString::FromUTF8(job->file_name.c_str())));
 
     CBGPUApiClient::instance().download_job_file(*job,
@@ -374,66 +519,73 @@ void CBGPUPage::on_load_to_plater_clicked(wxCommandEvent& event) {
                 m_status_label->SetLabel(wxString::Format(wxT("Downloading: %d%%"), percent));
             });
         },
-        [this, job](bool success, const std::string& path, const std::string& err) {
-            wxTheApp->CallAfter([this, job, success, path, err]() {
+        [this, job, on_loaded](bool success, const std::string& path, const std::string& err) {
+            wxTheApp->CallAfter([this, job, on_loaded, success, path, err]() {
                 if (!success) {
                     wxMessageBox(wxString::Format(wxT("Failed to download model: %s"), wxString::FromUTF8(err.c_str())), wxT("Download Error"), wxOK | wxICON_ERROR);
                     m_status_label->SetLabel(wxT("Download failed"));
                     return;
                 }
+                Plater* plater = m_main_frame ? m_main_frame->plater() : nullptr;
+                if (!plater) {
+                    m_status_label->SetLabel(wxT("Plater not available"));
+                    return;
+                }
 
                 m_status_label->SetLabel(wxT("Loading model into Plater..."));
+                m_main_frame->select_tab(MainFrame::TabPosition::tp3DEditor);
 
-                // Switch to 3D Editor Prepare tab
-                if (m_main_frame) {
-                    m_main_frame->select_tab(MainFrame::TabPosition::tp3DEditor);
-                    Plater* plater = m_main_frame->plater();
-                    if (plater) {
-                        bool is_3mf = (job->file_name.size() >= 4 && job->file_name.substr(job->file_name.size() - 4) == ".3mf");
-                        if (is_3mf) {
-                            plater->load_project(wxString::FromUTF8(path.c_str()));
-                        } else {
-                            plater->load_files(std::vector<std::string>{path});
-                        }
-
-                        wxMessageBox(
-                            wxString::Format(wxT("Job '%s' loaded successfully!\nMode: %s\nMaterial: %s (%s)\nPlates: %d"),
-                                wxString::FromUTF8(job->file_name.c_str()),
-                                wxString::FromUTF8(job->mode.c_str()),
-                                wxString::FromUTF8(job->material.c_str()),
-                                wxString::FromUTF8(job->color.c_str()),
-                                job->plate_count),
-                            wxT("CBGPU Job Loaded"), wxOK | wxICON_INFORMATION);
-                    }
+                std::string lower = path;
+                std::transform(lower.begin(), lower.end(), lower.begin(), [](unsigned char c) { return std::tolower(c); });
+                bool is_3mf = lower.size() >= 4 && lower.compare(lower.size() - 4, 4, ".3mf") == 0;
+                bool ok;
+                if (is_3mf) {
+                    // Opens the file as the current project; wxID_CANCEL means the user declined to close the open one.
+                    ok = plater->load_project(wxString::FromUTF8(path.c_str())) != wxID_CANCEL;
+                } else {
+                    ok = !plater->load_files(std::vector<std::string>{path}).empty();
                 }
-                m_status_label->SetLabel(wxT("Loaded to Plater"));
+                m_last_msg = ok ? wxT("Loaded to Plater") : wxT("Load failed or cancelled");
+                update_login_status_ui();
+                if (ok && on_loaded) on_loaded();
+                if (!ok)
+                    wxMessageBox(wxString::Format(wxT("Could not load '%s' into the Plater.\nFile: %s"),
+                        wxString::FromUTF8(job->file_name.c_str()), wxString::FromUTF8(path.c_str())),
+                        wxT("Load Error"), wxOK | wxICON_ERROR);
             });
         }
     );
 }
 
 void CBGPUPage::on_start_print_clicked(wxCommandEvent& event) {
-    CBGPUPrintJob* job = get_selected_job();
+    auto job = get_selected_job();
     if (!job) {
         wxMessageBox(wxT("Please select a queued job first."), wxT("Notice"), wxOK | wxICON_WARNING);
         return;
     }
+    // One click: load the model into the Plater, then ask where it prints and mark it as printing.
+    load_job_to_plater(job, [this, job]() { ask_printer_and_start(job); });
+}
 
+void CBGPUPage::ask_printer_and_start(std::shared_ptr<CBGPUPrintJob> job) {
     if (m_printers.empty()) {
         wxMessageBox(wxT("No printers available. Please refresh printer status."), wxT("Notice"), wxOK | wxICON_WARNING);
         return;
     }
 
     wxArrayString printer_choices;
-    for (const auto& p : m_printers) {
+    int default_idx = -1;
+    for (size_t i = 0; i < m_printers.size(); ++i) {
+        const auto& p = m_printers[i];
         printer_choices.Add(wxString::Format(wxT("#%d: %s (%s)"), p.id, wxString::FromUTF8(p.name.c_str()), wxString::FromUTF8(p.status.c_str())));
+        if (p.status == "idle" && (p.id == job->preferred_printer_id || default_idx < 0)) default_idx = (int)i;
     }
 
     wxSingleChoiceDialog choice_dlg(this, wxT("Select the printer to send this print to:"), wxT("Start Print"), printer_choices);
+    if (default_idx >= 0) choice_dlg.SetSelection(default_idx);
     if (choice_dlg.ShowModal() != wxID_OK) return;
 
-    int sel_idx = choice_dlg.GetSelection();
-    int printer_id = m_printers[sel_idx].id;
+    int printer_id = m_printers[choice_dlg.GetSelection()].id;
 
     wxTextEntryDialog hour_dlg(this, wxT("Enter estimated printing duration (hours):"), wxT("Estimated Time"), wxT("4.0"));
     if (hour_dlg.ShowModal() != wxID_OK) return;
@@ -446,19 +598,15 @@ void CBGPUPage::on_start_print_clicked(wxCommandEvent& event) {
 
     CBGPUApiClient::instance().start_print_job(job->id, printer_id, hours, [this](bool success, const std::string& msg) {
         wxTheApp->CallAfter([this, success, msg]() {
-            if (success) {
-                wxMessageBox(wxT("Job status updated to 'printing' in CBGPU!\nYou can now print from BambuStudio."), wxT("Print Started"), wxOK | wxICON_INFORMATION);
-                refresh_data();
-            } else {
-                wxMessageBox(wxString::FromUTF8(msg.c_str()), wxT("Failed to Start Print"), wxOK | wxICON_ERROR);
-                refresh_data();
-            }
+            m_last_msg = success ? wxT("Marked as printing") : wxT("Failed to start");
+            if (!success) wxMessageBox(wxString::FromUTF8(msg.c_str()), wxT("Failed to Start Print"), wxOK | wxICON_ERROR);
+            refresh_data();
         });
     });
 }
 
 void CBGPUPage::on_plate_done_clicked(wxCommandEvent& event) {
-    CBGPUPrintJob* job = get_selected_job();
+    auto job = get_selected_job();
     if (!job) {
         wxMessageBox(wxT("Please select an active printing job."), wxT("Notice"), wxOK | wxICON_WARNING);
         return;
@@ -474,14 +622,15 @@ void CBGPUPage::on_plate_done_clicked(wxCommandEvent& event) {
 
     CBGPUApiClient::instance().complete_plate(*job, job->printer_id, [this](bool success, const std::string& msg) {
         wxTheApp->CallAfter([this, success, msg]() {
-            wxMessageBox(wxString::FromUTF8(msg.c_str()), success ? wxT("Success") : wxT("Error"), wxOK | (success ? wxICON_INFORMATION : wxICON_ERROR));
+            m_last_msg = wxString::FromUTF8(msg.c_str());
+            if (!success) wxMessageBox(m_last_msg, wxT("Error"), wxOK | wxICON_ERROR);
             refresh_data();
         });
     });
 }
 
 void CBGPUPage::on_fail_requeue_clicked(wxCommandEvent& event) {
-    CBGPUPrintJob* job = get_selected_job();
+    auto job = get_selected_job();
     if (!job) {
         wxMessageBox(wxT("Please select the job that failed."), wxT("Notice"), wxOK | wxICON_WARNING);
         return;
@@ -500,7 +649,7 @@ void CBGPUPage::on_fail_requeue_clicked(wxCommandEvent& event) {
     CBGPUApiClient::instance().fail_and_requeue_job(*job, job->printer_id, [this](bool success, const std::string& msg) {
         wxTheApp->CallAfter([this, success, msg]() {
             if (success) {
-                wxMessageBox(wxT("Job has been safely returned to the queue and the printer is now idle!"), wxT("Requeued"), wxOK | wxICON_INFORMATION);
+                m_last_msg = wxT("Job returned to queue, printer idle");
             } else {
                 wxMessageBox(wxString::FromUTF8(msg.c_str()), wxT("Failed to Requeue"), wxOK | wxICON_ERROR);
             }

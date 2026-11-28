@@ -1,6 +1,8 @@
 #include "CBGPUApiClient.hpp"
 #include "CBGPUConfig.hpp"
+#include <cctype>
 #include <chrono>
+#include <mutex>
 #include <ctime>
 #include <iomanip>
 #include <sstream>
@@ -30,6 +32,47 @@ static std::string current_iso8601_utc() {
     return ss.str();
 }
 
+// Http::on_error fires for any HTTP >= 400 with an empty `error`; the real reason (RLS, expired JWT, ...) is in the body.
+static std::string err_text(unsigned status, const std::string& error, const std::string& body) {
+    return "Request failed (" + std::to_string(status) + "): " + error + (body.empty() ? "" : " " + body);
+}
+
+std::string CBGPUApiClient::cache_file_path(const CBGPUPrintJob& job) {
+    std::string filename = job.file_name.empty() ? (job.id + ".3mf") : job.file_name;
+    // Keep the cache name filesystem/HTML-safe (Plater refuses <, >, " in project paths) but keep the extension.
+    for (auto& c : filename) if (!(std::isalnum(static_cast<unsigned char>(c)) || c == '.' || c == '_' || c == '-')) c = '_';
+    return (fs::path(data_dir()) / "cbgpu_cache" / (job.id + "_" + filename)).string();
+}
+
+// True if the JWT's `exp` is within `seconds` from now. Unparseable tokens report false (the 401 retry covers them).
+static bool jwt_expires_within(const std::string& jwt, long seconds) {
+    auto dot = jwt.find('.');
+    if (dot == std::string::npos) return false;
+    auto end = jwt.find('.', dot + 1);
+    std::string b64 = jwt.substr(dot + 1, end == std::string::npos ? std::string::npos : end - dot - 1);
+    std::string bin;
+    int val = 0, bits = -8;
+    for (unsigned char c : b64) {
+        int d;
+        if (c >= 'A' && c <= 'Z') d = c - 'A';
+        else if (c >= 'a' && c <= 'z') d = c - 'a' + 26;
+        else if (c >= '0' && c <= '9') d = c - '0' + 52;
+        else if (c == '-' || c == '+') d = 62;
+        else if (c == '_' || c == '/') d = 63;
+        else continue;
+        val = (val << 6) + d;
+        bits += 6;
+        if (bits >= 0) { bin.push_back(char((val >> bits) & 0xFF)); bits -= 8; }
+    }
+    try {
+        auto j = nlohmann::json::parse(bin);
+        if (!j.contains("exp") || !j["exp"].is_number()) return false;
+        long exp = j["exp"].get<long>();
+        long now = (long) std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count();
+        return exp - now < seconds;
+    } catch (...) { return false; }
+}
+
 CBGPUApiClient& CBGPUApiClient::instance() {
     static CBGPUApiClient inst;
     return inst;
@@ -57,6 +100,55 @@ std::string CBGPUApiClient::get_auth_url(const std::string& path) const {
     if (!base.empty() && base.back() == '/') base.pop_back();
     std::string prefix = (base.find("/backend") != std::string::npos) ? "" : "/backend";
     return base + prefix + "/auth/v1" + path;
+}
+
+void CBGPUApiClient::ensure_session(bool force, std::function<void(bool ok)> cb) {
+    auto& config = CBGPUConfig::instance();
+    if (config.refresh_token.empty() || (!force && !jwt_expires_within(config.access_token, 300))) {
+        if (cb) cb(true);
+        return;
+    }
+
+    // One refresh at a time: refresh tokens rotate, so concurrent refreshes would invalidate each other.
+    static std::mutex mtx;
+    static std::vector<std::function<void(bool)>> waiters;
+    {
+        std::lock_guard<std::mutex> lock(mtx);
+        waiters.push_back(std::move(cb));
+        if (waiters.size() > 1) return;
+    }
+    auto finish = [](bool ok) {
+        std::vector<std::function<void(bool)>> w;
+        { std::lock_guard<std::mutex> lock(mtx); w.swap(waiters); }
+        for (auto& f : w) if (f) f(ok);
+    };
+
+    nlohmann::json payload;
+    payload["refresh_token"] = config.refresh_token;
+    Slic3r::Http http = Slic3r::Http::post(get_auth_url("/token?grant_type=refresh_token"));
+    http.header("Content-Type", "application/json");
+    if (!config.supabase_anon_key.empty()) http.header("apikey", config.supabase_anon_key);
+    http.set_post_body(payload.dump());
+
+    http.on_complete([finish](std::string body, unsigned status) {
+        try {
+            auto j = nlohmann::json::parse(body);
+            auto& cfg = CBGPUConfig::instance();
+            cfg.access_token = j.at("access_token").get<std::string>();
+            if (j.contains("refresh_token")) cfg.refresh_token = j["refresh_token"].get<std::string>();
+            cfg.save();
+            finish(true);
+        } catch (const std::exception& e) {
+            BOOST_LOG_TRIVIAL(error) << "[CBGPU] token refresh parse failed: " << e.what();
+            finish(false);
+        }
+    });
+    http.on_error([finish](std::string body, std::string error, unsigned status) {
+        // 4xx = refresh token expired/revoked -> session is over. Network errors keep the session and are retried later.
+        if (status >= 400 && status < 500) CBGPUConfig::instance().logout();
+        finish(status == 0); // offline: let the caller try with the old token instead of logging out
+    });
+    http.perform();
 }
 
 void CBGPUApiClient::login(const std::string& email, const std::string& password, Callback callback) {
@@ -97,7 +189,7 @@ void CBGPUApiClient::login(const std::string& email, const std::string& password
     });
 
     http.on_error([callback](std::string body, std::string error, unsigned status) {
-        if (callback) callback(false, "Network error (" + std::to_string(status) + "): " + error);
+        if (callback) callback(false, err_text(status, error, body));
     });
 
     http.perform();
@@ -136,7 +228,7 @@ void CBGPUApiClient::fetch_print_jobs(JobsCallback callback) {
     });
 
     http.on_error([callback](std::string body, std::string error, unsigned status) {
-        if (callback) callback(false, {}, "Network error (" + std::to_string(status) + "): " + error);
+        if (callback) callback(false, {}, err_text(status, error, body));
     });
 
     http.perform();
@@ -174,7 +266,7 @@ void CBGPUApiClient::fetch_printers(PrintersCallback callback) {
     });
 
     http.on_error([callback](std::string body, std::string error, unsigned status) {
-        if (callback) callback(false, {}, "Network error (" + std::to_string(status) + "): " + error);
+        if (callback) callback(false, {}, err_text(status, error, body));
     });
 
     http.perform();
@@ -193,9 +285,7 @@ void CBGPUApiClient::download_job_file(const CBGPUPrintJob& job, ProgressCallbac
         boost::system::error_code ec;
         fs::create_directories(cache_dir, ec);
     }
-
-    std::string filename = job.file_name.empty() ? (job.id + ".3mf") : job.file_name;
-    fs::path target_file_path = cache_dir / (job.id + "_" + filename);
+    fs::path target_file_path = cache_file_path(job);
 
     Slic3r::Http http = Slic3r::Http::get(url);
     if (!config.supabase_anon_key.empty()) {
@@ -232,7 +322,7 @@ void CBGPUApiClient::download_job_file(const CBGPUPrintJob& job, ProgressCallbac
     });
 
     http.on_error([callback](std::string body, std::string error, unsigned status) {
-        if (callback) callback(false, "", "Download failed (" + std::to_string(status) + "): " + error);
+        if (callback) callback(false, "", err_text(status, error, body));
     });
 
     http.perform();
@@ -266,7 +356,7 @@ void CBGPUApiClient::start_print_job(const std::string& job_id, int printer_id, 
     });
 
     http.on_error([callback](std::string body, std::string error, unsigned status) {
-        if (callback) callback(false, "Network error (" + std::to_string(status) + "): " + error);
+        if (callback) callback(false, err_text(status, error, body));
     });
 
     http.perform();
@@ -323,7 +413,7 @@ void CBGPUApiClient::complete_plate(const CBGPUPrintJob& job, int printer_id, Ca
     });
 
     http_job.on_error([callback](std::string body, std::string error, unsigned status) {
-        if (callback) callback(false, "Network error (" + std::to_string(status) + "): " + error);
+        if (callback) callback(false, err_text(status, error, body));
     });
 
     http_job.perform();
@@ -344,13 +434,9 @@ void CBGPUApiClient::fail_and_requeue_job(const CBGPUPrintJob& job, int printer_
     if (!config.access_token.empty()) http_rpc.header("Authorization", "Bearer " + config.access_token);
     http_rpc.set_post_body(rpc_payload.dump());
 
-    http_rpc.on_complete([this, job, printer_id, callback](std::string body, unsigned status) {
-        if (status >= 200 && status < 300) {
-            if (callback) callback(true, "Job reset to queue and printer released (via atomic RPC).");
-            return;
-        }
-
-        // If RPC returned 404/not found, fallback to sequential REST PATCH
+    // Http routes every HTTP >= 400 (e.g. 404 when the RPC isn't deployed) to on_error, so both
+    // handlers below share this sequential REST fallback (job reset + printer release).
+    auto fallback = [this, job, printer_id, callback]() {
         const auto& cfg = CBGPUConfig::instance();
         nlohmann::json job_updates;
         job_updates["status"] = "accepted";
@@ -398,35 +484,16 @@ void CBGPUApiClient::fail_and_requeue_job(const CBGPUPrintJob& job, int printer_
         });
 
         http_job.on_error([callback](std::string b, std::string error, unsigned s) {
-            if (callback) callback(false, "Network error (" + std::to_string(s) + "): " + error);
+            if (callback) callback(false, err_text(s, error, b));
         });
 
         http_job.perform();
-    });
+    };
 
-    http_rpc.on_error([this, job, printer_id, callback](std::string body, std::string error, unsigned status) {
-        // On network error with RPC endpoint, also fallback to REST PATCH
-        const auto& cfg = CBGPUConfig::instance();
-        nlohmann::json job_updates;
-        job_updates["status"] = "accepted";
-        job_updates["printer_id"] = nullptr;
-        job_updates["started_at"] = nullptr;
-        job_updates["estimated_end_at"] = nullptr;
-
-        std::string job_url = get_rest_url("/print_jobs?id=eq." + job.id);
-        Slic3r::Http http_job = Slic3r::Http::patch(job_url);
-        http_job.header("Content-Type", "application/json");
-        if (!cfg.supabase_anon_key.empty()) http_job.header("apikey", cfg.supabase_anon_key);
-        if (!cfg.access_token.empty()) http_job.header("Authorization", "Bearer " + cfg.access_token);
-        http_job.set_post_body(job_updates.dump());
-        http_job.on_complete([callback](std::string b, unsigned s) {
-            if (callback) callback(true, "Job reset to queue.");
-        });
-        http_job.on_error([callback](std::string b, std::string err, unsigned s) {
-            if (callback) callback(false, "Network error (" + std::to_string(s) + "): " + err);
-        });
-        http_job.perform();
+    http_rpc.on_complete([callback, fallback](std::string body, unsigned status) {
+        if (callback) callback(true, "Job reset to queue and printer released (via atomic RPC).");
     });
+    http_rpc.on_error([fallback](std::string body, std::string error, unsigned status) { fallback(); });
 
     http_rpc.perform();
 }

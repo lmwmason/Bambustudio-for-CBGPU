@@ -11,6 +11,7 @@ namespace GUI {
 struct CBGPUPrintJob {
     std::string id;
     std::string user_id;
+    std::string user_email;
     std::string requester_name;
     std::string requester_student_id;
     std::string status;              // "pending", "accepted", "printing", "done", "rejected", "canceled"
@@ -41,6 +42,7 @@ struct CBGPUPrintJob {
         CBGPUPrintJob job;
         if (j.contains("id") && !j["id"].is_null()) job.id = j["id"].get<std::string>();
         if (j.contains("user_id") && !j["user_id"].is_null()) job.user_id = j["user_id"].get<std::string>();
+        if (j.contains("user_email") && !j["user_email"].is_null()) job.user_email = j["user_email"].get<std::string>();
         if (j.contains("status") && !j["status"].is_null()) job.status = j["status"].get<std::string>();
         if (j.contains("mode") && !j["mode"].is_null()) job.mode = j["mode"].get<std::string>();
         if (j.contains("file_path") && !j["file_path"].is_null()) job.file_path = j["file_path"].get<std::string>();
