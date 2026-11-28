@@ -1,6 +1,7 @@
 #include "CBGPUApiClient.hpp"
 #include "CBGPUConfig.hpp"
 #include <cctype>
+#include <cstdio>
 #include <chrono>
 #include <mutex>
 #include <ctime>
@@ -91,7 +92,14 @@ std::string CBGPUApiClient::get_storage_url(const std::string& bucket, const std
     std::string base = config.supabase_url;
     if (!base.empty() && base.back() == '/') base.pop_back();
     std::string prefix = (base.find("/backend") != std::string::npos) ? "" : "/backend";
-    return base + prefix + "/storage/v1/object/" + bucket + "/" + path;
+    // Private bucket => the `authenticated` route (the one the CBGPU web gateway authorizes), and each
+    // path segment percent-encoded so names with spaces / Korean / '+' reach the server intact.
+    std::string encoded;
+    for (unsigned char c : path) {
+        if (std::isalnum(c) || c == '-' || c == '_' || c == '.' || c == '~' || c == '/') encoded += char(c);
+        else { char buf[4]; snprintf(buf, sizeof buf, "%%%02X", c); encoded += buf; }
+    }
+    return base + prefix + "/storage/v1/object/authenticated/" + bucket + "/" + encoded;
 }
 
 std::string CBGPUApiClient::get_auth_url(const std::string& path) const {
@@ -322,6 +330,11 @@ void CBGPUApiClient::download_job_file(const CBGPUPrintJob& job, ProgressCallbac
     });
 
     http.on_error([callback](std::string body, std::string error, unsigned status) {
+        if (status == 404 && body.find("FILE_NOT_AVAILABLE") != std::string::npos) {
+            // The gateway answers 404 both for "no such file" and "not allowed" on purpose.
+            if (callback) callback(false, "", "The server says this file is not available to your account (it may not exist, or this request is assigned to another manager).");
+            return;
+        }
         if (callback) callback(false, "", err_text(status, error, body));
     });
 
