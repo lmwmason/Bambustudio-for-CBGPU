@@ -5,7 +5,6 @@
 #include <vector>
 #include <wx/panel.h>
 #include <wx/stattext.h>
-#include <wx/button.h>
 #include "CBGPUModels.hpp"
 
 namespace Slic3r {
@@ -28,7 +27,7 @@ private:
     wxStaticText* m_done_today{nullptr};
     wxStaticText* m_idle{nullptr};
     wxPanel* m_printer_panel{nullptr};
-    wxStaticText* m_queue_text{nullptr};
+    wxPanel* m_queue_panel{nullptr};
 };
 
 } // namespace GUI
