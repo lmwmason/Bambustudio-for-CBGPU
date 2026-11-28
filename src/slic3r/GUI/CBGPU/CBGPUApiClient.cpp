@@ -205,8 +205,12 @@ void CBGPUApiClient::login(const std::string& email, const std::string& password
 
 void CBGPUApiClient::fetch_print_jobs(JobsCallback callback) {
     const auto& config = CBGPUConfig::instance();
-    // Fetch pending, accepted, and printing jobs
-    std::string url = get_rest_url("/print_jobs?select=*&order=created_at.desc&limit=200");
+    // A manager only sees the requests assigned to them. Fail closed if we don't know who is logged in.
+    if (config.user_id.empty()) {
+        if (callback) callback(true, {}, "");
+        return;
+    }
+    std::string url = get_rest_url("/print_jobs?select=*&manager_id=eq." + config.user_id + "&order=created_at.desc&limit=200");
 
     Slic3r::Http http = Slic3r::Http::get(url);
     if (!config.supabase_anon_key.empty()) {
