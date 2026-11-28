@@ -79,18 +79,18 @@ void CBGPUPage::create_ui() {
     // ---- Header: title + status on the left, quiet buttons on the right
     wxBoxSizer* head = new wxBoxSizer(wxHORIZONTAL);
     wxBoxSizer* titles = new wxBoxSizer(wxVERTICAL);
-    m_title = new wxStaticText(this, wxID_ANY, K("프린팅 관리"));
+    m_title = new wxStaticText(this, wxID_ANY, K("Print Manager"));
     m_title->SetFont(Label::Head_20);
     m_title->SetForegroundColour(kInk);
-    m_status_label = new wxStaticText(this, wxID_ANY, K("로그인 확인 중…"));
+    m_status_label = new wxStaticText(this, wxID_ANY, K("Checking sign-in…"));
     m_status_label->SetFont(Label::Body_13);
     m_status_label->SetForegroundColour(muted_on_bg());
     titles->Add(m_title);
     titles->Add(m_status_label, 0, wxTOP, 4);
 
-    auto* settings_btn = new CgButton(this, ID_CBGPU_SETTINGS, K("설정"), CgButton::Secondary, 36);
-    auto* refresh_btn = new CgButton(this, ID_CBGPU_REFRESH, K("새로고침"), CgButton::Secondary, 36);
-    m_auth_btn = new CgButton(this, ID_CBGPU_LOGIN, K("로그인"), CgButton::Primary, 36);
+    auto* settings_btn = new CgButton(this, ID_CBGPU_SETTINGS, K("Settings"), CgButton::Secondary, 36);
+    auto* refresh_btn = new CgButton(this, ID_CBGPU_REFRESH, K("Refresh"), CgButton::Secondary, 36);
+    m_auth_btn = new CgButton(this, ID_CBGPU_LOGIN, K("Sign in"), CgButton::Primary, 36);
     head->Add(titles, 1, wxALIGN_CENTER_VERTICAL);
     head->Add(settings_btn, 0, wxALIGN_CENTER_VERTICAL | wxRIGHT, 8);
     head->Add(refresh_btn, 0, wxALIGN_CENTER_VERTICAL | wxRIGHT, 8);
@@ -98,7 +98,7 @@ void CBGPUPage::create_ui() {
     root->Add(head, 0, wxEXPAND | wxLEFT | wxRIGHT | wxTOP, 24);
 
     // ---- CgTabs
-    m_tabs = new CgTabs(this, {K("대기"), K("출력 중"), K("완료"), K("프린터")});
+    m_tabs = new CgTabs(this, {K("Waiting"), K("Printing"), K("Done"), K("Printers")});
     m_tabs->on_change = [this](int i) { show_tab(i); };
     root->Add(m_tabs, 0, wxLEFT | wxRIGHT | wxTOP, 24);
 
@@ -115,10 +115,10 @@ void CBGPUPage::create_ui() {
         return l;
     };
     auto activate_load = [this](const std::string&) { if (auto j = get_selected_job()) load_job_to_plater(j); };
-    m_queue_list = make_list("기다리는 신청이 없어요", activate_load);
-    m_printing_list = make_list("출력 중인 신청이 없어요", activate_load);
-    m_done_list = make_list("완료된 신청이 없어요", activate_load);
-    m_printer_list = make_list("프린터를 불러오는 중이에요", nullptr);
+    m_queue_list = make_list("No requests waiting", activate_load);
+    m_printing_list = make_list("No requests printing", activate_load);
+    m_done_list = make_list("No completed requests", activate_load);
+    m_printer_list = make_list("Loading printers…", nullptr);
     m_printing_list->Hide(); m_done_list->Hide(); m_printer_list->Hide();
     body->Add(lists, 1, wxEXPAND | wxRIGHT, 16);
 
@@ -132,7 +132,7 @@ void CBGPUPage::create_ui() {
     m_detail_title->SetFont(Label::Head_16);
     m_detail_title->SetForegroundColour(kInk);
     m_detail_title->SetBackgroundColour(kTile);
-    m_detail_hint = new wxStaticText(card, wxID_ANY, K("목록에서 신청을 선택하면\n여기에 자세한 내용이 보여요.\n더블클릭하면 바로 Plater에 불러와요."));
+    m_detail_hint = new wxStaticText(card, wxID_ANY, K("Select a request in the list\nto see its details here.\nDouble-click to load it into the Plater."));
     m_detail_hint->SetFont(Label::Body_13);
     m_detail_hint->SetForegroundColour(kT60);
     m_detail_hint->SetBackgroundColour(kTile);
@@ -141,7 +141,7 @@ void CBGPUPage::create_ui() {
     m_detail_grid->SetBackgroundColour(kTile);
     auto* grid = new wxFlexGridSizer(2, 8, 12);
     grid->AddGrowableCol(1, 1);
-    const char* labels[] = {"신청자", "신청 시각", "소재 / 색상", "플레이트", "선호 프린터", "사용 목적", "메모"};
+    const char* labels[] = {"Requester", "Requested at", "Material / Color", "Plates", "Preferred printer", "Purpose", "Memo"};
     for (const char* name : labels) {
         auto* l = new wxStaticText(m_detail_grid, wxID_ANY, K(name));
         l->SetFont(Label::Body_12); l->SetForegroundColour(kT60); l->SetBackgroundColour(kTile);
@@ -153,10 +153,10 @@ void CBGPUPage::create_ui() {
     }
     m_detail_grid->SetSizer(grid);
 
-    m_btn_start = new CgButton(card, ID_CBGPU_START, K("출력 시작"), CgButton::Primary);
-    m_btn_plate_done = new CgButton(card, ID_CBGPU_PLATE_DONE, K("플레이트 완료"), CgButton::Primary);
-    m_btn_load = new CgButton(card, ID_CBGPU_LOAD, K("Plater에 불러오기"), CgButton::Secondary);
-    m_btn_fail_requeue = new CgButton(card, ID_CBGPU_FAIL_REQUEUE, K("실패 · 대기열로 되돌리기"), CgButton::Danger);
+    m_btn_start = new CgButton(card, ID_CBGPU_START, K("Start printing"), CgButton::Primary);
+    m_btn_plate_done = new CgButton(card, ID_CBGPU_PLATE_DONE, K("Plate done"), CgButton::Primary);
+    m_btn_load = new CgButton(card, ID_CBGPU_LOAD, K("Load into Plater"), CgButton::Secondary);
+    m_btn_fail_requeue = new CgButton(card, ID_CBGPU_FAIL_REQUEUE, K("Failed · Return to queue"), CgButton::Danger);
 
     cs->Add(m_preview, 0, wxALIGN_CENTER_HORIZONTAL | wxBOTTOM, 14);
     cs->Add(m_detail_title, 0, wxEXPAND | wxBOTTOM, 14);
@@ -206,13 +206,13 @@ void CBGPUPage::update_login_status_ui() {
         std::string display_name = config.full_name.empty() ? config.user_email : config.full_name;
         int waiting = 0, printing = 0;
         for (const auto& j : m_jobs) { waiting += (j.is_pending() || j.is_accepted()); printing += j.is_printing(); }
-        wxString line = wxString::Format(K("%s  ·  대기 %d  ·  출력 중 %d"), U(display_name), waiting, printing);
+        wxString line = wxString::Format(K("%s  ·  Waiting %d  ·  Printing %d"), U(display_name), waiting, printing);
         if (!m_last_msg.empty()) line += wxT("  ·  ") + m_last_msg;
         m_status_label->SetLabel(line);
-        m_auth_btn->SetLabel(K("로그아웃"));
+        m_auth_btn->SetLabel(K("Sign out"));
     } else {
-        m_status_label->SetLabel(K("로그인하면 나에게 온 프린팅 신청이 보여요."));
-        m_auth_btn->SetLabel(K("로그인"));
+        m_status_label->SetLabel(K("Sign in to see the print requests assigned to you."));
+        m_auth_btn->SetLabel(K("Sign in"));
     }
     Layout();
 }
@@ -229,7 +229,7 @@ void CBGPUPage::notify_listener() {
 void CBGPUPage::refresh_data() {
     if (!CBGPUConfig::instance().is_logged_in()) return;
 
-    m_status_label->SetLabel(K("불러오는 중…"));
+    m_status_label->SetLabel(K("Loading…"));
 
     // Renew the token first when it is about to expire (also covers an app restart after >1h).
     CBGPUApiClient::instance().ensure_session(false, [this](bool ok) {
@@ -239,7 +239,7 @@ void CBGPUPage::refresh_data() {
                 m_printers.clear();
                 update_lists_ui();
                 update_login_status_ui();
-                m_status_label->SetLabel(K("로그인이 만료됐어요. 다시 로그인해 주세요."));
+                m_status_label->SetLabel(K("Your session expired. Please sign in again."));
                 return;
             }
             fetch_all(true);
@@ -259,12 +259,12 @@ void CBGPUPage::fetch_all(bool allow_retry) {
                 CBGPUApiClient::instance().ensure_session(true, [this](bool ok) {
                     wxTheApp->CallAfter([this, ok]() {
                         if (ok) fetch_all(false);
-                        else { update_login_status_ui(); m_status_label->SetLabel(K("로그인이 만료됐어요. 다시 로그인해 주세요.")); }
+                        else { update_login_status_ui(); m_status_label->SetLabel(K("Your session expired. Please sign in again.")); }
                     });
                 });
                 return;
             } else {
-                m_status_label->SetLabel(K("불러오지 못했어요: ") + U(err));
+                m_status_label->SetLabel(K("Could not load: ") + U(err));
             }
         });
     });
@@ -293,24 +293,24 @@ void CBGPUPage::update_lists_ui() {
     auto name = [](const CBGPUPrintJob& j) { return U(j.file_name.empty() ? j.id.substr(0, 8) : j.file_name); };
     auto mat = [](const CBGPUPrintJob& j) {
         std::string m = j.material + (j.color.empty() ? "" : (" / " + j.color));
-        return U(m) + wxString::Format(K("  ·  플레이트 %d"), j.plate_count);
+        return U(m) + wxString::Format(K("  ·  Plate %d"), j.plate_count);
     };
     for (auto* j : q)
         queue.push_back({j->id, name(*j), mat(*j) + (j->user_email.empty() ? wxString() : wxT("  ·  ") + U(j->user_email)),
                          format_time(j->created_at), status_label_ko(j->status), status_color(j->status)});
     for (auto* j : p)
-        printing.push_back({j->id, name(*j), wxString::Format(K("프린터 #%d  ·  플레이트 %d / %d"), j->printer_id, j->plates_completed, j->plate_count),
-                            j->estimated_end_at.empty() ? wxString() : K("예상 ") + format_time(j->estimated_end_at), status_label_ko(j->status), status_color(j->status)});
+        printing.push_back({j->id, name(*j), wxString::Format(K("Printer #%d  ·  Plate %d / %d"), j->printer_id, j->plates_completed, j->plate_count),
+                            j->estimated_end_at.empty() ? wxString() : K("Est. ") + format_time(j->estimated_end_at), status_label_ko(j->status), status_color(j->status)});
     for (auto* j : d)
         done.push_back({j->id, name(*j), mat(*j), format_time(j->completed_at), status_label_ko(j->status), status_color(j->status)});
     for (const auto& pr : m_printers) {
-        wxString sub = K("비어 있어요");
+        wxString sub = K("Idle");
         wxString meta;
         if (pr.status == "printing" || pr.status == "done") {
             sub = U(pr.current_job_id.substr(0, 8));
             for (const auto& j : m_jobs) if (j.id == pr.current_job_id) { sub = name(j); break; }
-            if (!pr.estimated_end_at.empty()) meta = K("예상 ") + format_time(pr.estimated_end_at);
-        } else if (pr.status == "maintenance") sub = K("점검 중");
+            if (!pr.estimated_end_at.empty()) meta = K("Est. ") + format_time(pr.estimated_end_at);
+        } else if (pr.status == "maintenance") sub = K("Maintenance");
         printer_rows.push_back({std::to_string(pr.id), U(pr.name), sub, meta, status_label_ko(pr.status), status_color(pr.status)});
     }
 
@@ -318,10 +318,10 @@ void CBGPUPage::update_lists_ui() {
     m_printing_list->SetRows(std::move(printing));
     m_done_list->SetRows(std::move(done));
     m_printer_list->SetRows(std::move(printer_rows));
-    m_printer_list->SetEmptyText(K("프린터가 없어요"));
+    m_printer_list->SetEmptyText(K("No printers"));
 
-    m_tabs->SetLabels({wxString::Format(K("대기 %d"), (int) q.size()), wxString::Format(K("출력 중 %d"), (int) p.size()),
-                       wxString::Format(K("완료 %d"), (int) d.size()), wxString::Format(K("프린터 %d"), (int) m_printers.size())});
+    m_tabs->SetLabels({wxString::Format(K("Waiting %d"), (int) q.size()), wxString::Format(K("Printing %d"), (int) p.size()),
+                       wxString::Format(K("Done %d"), (int) d.size()), wxString::Format(K("Printers %d"), (int) m_printers.size())});
     update_detail();
     update_actions();
     Layout();
@@ -343,8 +343,8 @@ void CBGPUPage::update_detail() {
     m_detail_hint->Show(!has);
     m_detail_grid->Show(has);
     m_detail_title->Show(has);
-    if (m_tab > 2) m_detail_hint->SetLabel(K("프린터 상태는\n홈 화면에서도 한눈에 볼 수 있어요."));
-    else m_detail_hint->SetLabel(K("목록에서 신청을 선택하면\n여기에 자세한 내용이 보여요.\n더블클릭하면 바로 Plater에 불러와요."));
+    if (m_tab > 2) m_detail_hint->SetLabel(K("Printer status is also\navailable on the Home screen."));
+    else m_detail_hint->SetLabel(K("Select a request in the list\nto see its details here.\nDouble-click to load it into the Plater."));
     if (!has) {
         m_preview->Hide();
         m_detail_hint->GetParent()->Layout();
@@ -423,16 +423,16 @@ void CBGPUPage::show_preview(std::shared_ptr<CBGPUPrintJob> job) {
 void CBGPUPage::on_settings_clicked(wxCommandEvent&) {
     auto& config = CBGPUConfig::instance();
 
-    wxTextEntryDialog url_dlg(this, K("CBGPU 서버 주소"), K("서버 설정"), U(config.supabase_url));
+    wxTextEntryDialog url_dlg(this, K("CBGPU server URL"), K("Server settings"), U(config.supabase_url));
     if (url_dlg.ShowModal() != wxID_OK) return;
     config.supabase_url = url_dlg.GetValue().ToStdString();
 
-    wxTextEntryDialog key_dlg(this, K("CBGPU 공개 키 (anon key)"), K("서버 설정"), U(config.supabase_anon_key));
+    wxTextEntryDialog key_dlg(this, K("CBGPU public key (anon key)"), K("Server settings"), U(config.supabase_anon_key));
     if (key_dlg.ShowModal() != wxID_OK) return;
     config.supabase_anon_key = key_dlg.GetValue().ToStdString();
 
     config.save();
-    m_last_msg = K("설정을 저장했어요");
+    m_last_msg = K("Settings saved");
     update_login_status_ui();
     if (config.is_logged_in()) refresh_data();
 }
@@ -449,25 +449,25 @@ void CBGPUPage::on_login_clicked(wxCommandEvent&) {
         return;
     }
 
-    wxTextEntryDialog email_dlg(this, K("CBGPU 계정 이메일"), K("로그인"), U(config.user_email));
+    wxTextEntryDialog email_dlg(this, K("CBGPU account email"), K("Sign in"), U(config.user_email));
     if (email_dlg.ShowModal() != wxID_OK) return;
     std::string email = email_dlg.GetValue().ToStdString();
 
-    wxPasswordEntryDialog pass_dlg(this, K("비밀번호"), K("로그인"));
+    wxPasswordEntryDialog pass_dlg(this, K("Password"), K("Sign in"));
     if (pass_dlg.ShowModal() != wxID_OK) return;
     std::string password = pass_dlg.GetValue().ToStdString();
 
-    m_status_label->SetLabel(K("로그인하는 중…"));
+    m_status_label->SetLabel(K("Signing in…"));
     m_last_msg.clear();
 
     CBGPUApiClient::instance().login(email, password, [this](bool success, const std::string& msg) {
         wxTheApp->CallAfter([this, success, msg]() {
             if (success) {
-                m_last_msg = K("로그인했어요");
+                m_last_msg = K("Signed in");
                 update_login_status_ui();
                 refresh_data();
             } else {
-                wxMessageBox(U(msg), K("로그인하지 못했어요"), wxOK | wxICON_ERROR);
+                wxMessageBox(U(msg), K("Sign-in failed"), wxOK | wxICON_ERROR);
                 update_login_status_ui();
             }
         });
@@ -481,32 +481,32 @@ void CBGPUPage::on_refresh_clicked(wxCommandEvent&) {
 void CBGPUPage::on_load_to_plater_clicked(wxCommandEvent&) {
     auto job = get_selected_job();
     if (!job) {
-        wxMessageBox(K("먼저 목록에서 신청을 선택해 주세요."), K("알림"), wxOK | wxICON_WARNING);
+        wxMessageBox(K("Select a request in the list first."), K("Notice"), wxOK | wxICON_WARNING);
         return;
     }
     load_job_to_plater(job);
 }
 
 void CBGPUPage::load_job_to_plater(std::shared_ptr<CBGPUPrintJob> job, std::function<void()> on_loaded) {
-    m_status_label->SetLabel(K("파일을 받는 중: ") + U(job->file_name));
+    m_status_label->SetLabel(K("Downloading: ") + U(job->file_name));
 
     CBGPUApiClient::instance().download_job_file(*job,
         [this](int percent) {
             wxTheApp->CallAfter([this, percent]() {
-                m_status_label->SetLabel(wxString::Format(K("파일을 받는 중… %d%%"), percent));
+                m_status_label->SetLabel(wxString::Format(K("Downloading… %d%%"), percent));
             });
         },
         [this, job, on_loaded](bool success, const std::string& path, const std::string& err) {
             wxTheApp->CallAfter([this, job, on_loaded, success, path, err]() {
                 if (!success) {
-                    wxMessageBox(K("파일을 받지 못했어요.\n\n") + U(err), K("다운로드 실패"), wxOK | wxICON_ERROR);
-                    m_last_msg = K("다운로드 실패");
+                    wxMessageBox(K("Could not download the file.\n\n") + U(err), K("Download failed"), wxOK | wxICON_ERROR);
+                    m_last_msg = K("Download failed");
                     update_login_status_ui();
                     return;
                 }
                 Plater* plater = m_main_frame ? m_main_frame->plater() : nullptr;
                 if (!plater) {
-                    m_last_msg = K("Plater를 사용할 수 없어요");
+                    m_last_msg = K("Plater is not available");
                     update_login_status_ui();
                     return;
                 }
@@ -523,11 +523,11 @@ void CBGPUPage::load_job_to_plater(std::shared_ptr<CBGPUPrintJob> job, std::func
                 } else {
                     ok = !plater->load_files(std::vector<std::string>{path}).empty();
                 }
-                m_last_msg = ok ? K("Plater에 불러왔어요") : K("불러오지 못했거나 취소했어요");
+                m_last_msg = ok ? K("Loaded into the Plater") : K("Load failed or was cancelled");
                 update_login_status_ui();
                 if (ok && on_loaded) on_loaded();
                 if (!ok)
-                    wxMessageBox(K("Plater에 불러오지 못했어요.\n파일: ") + U(path), K("불러오기 실패"), wxOK | wxICON_ERROR);
+                    wxMessageBox(K("Could not load into the Plater.\nFile: ") + U(path), K("Load failed"), wxOK | wxICON_ERROR);
             });
         }
     );
@@ -536,7 +536,7 @@ void CBGPUPage::load_job_to_plater(std::shared_ptr<CBGPUPrintJob> job, std::func
 void CBGPUPage::on_start_print_clicked(wxCommandEvent&) {
     auto job = get_selected_job();
     if (!job) {
-        wxMessageBox(K("먼저 대기 중인 신청을 선택해 주세요."), K("알림"), wxOK | wxICON_WARNING);
+        wxMessageBox(K("Select a waiting request first."), K("Notice"), wxOK | wxICON_WARNING);
         return;
     }
     // One click: load the model into the Plater, then ask where it prints and mark it as printing.
@@ -545,7 +545,7 @@ void CBGPUPage::on_start_print_clicked(wxCommandEvent&) {
 
 void CBGPUPage::ask_printer_and_start(std::shared_ptr<CBGPUPrintJob> job) {
     if (m_printers.empty()) {
-        wxMessageBox(K("프린터 정보가 없어요. 새로고침한 뒤 다시 시도해 주세요."), K("알림"), wxOK | wxICON_WARNING);
+        wxMessageBox(K("No printer info. Refresh and try again."), K("Notice"), wxOK | wxICON_WARNING);
         return;
     }
 
@@ -557,25 +557,25 @@ void CBGPUPage::ask_printer_and_start(std::shared_ptr<CBGPUPrintJob> job) {
         if (p.status == "idle" && (p.id == job->preferred_printer_id || default_idx < 0)) default_idx = (int) i;
     }
 
-    wxSingleChoiceDialog choice_dlg(this, K("어느 프린터로 출력할까요?"), K("출력 시작"), printer_choices);
+    wxSingleChoiceDialog choice_dlg(this, K("Which printer should print it?"), K("Start printing"), printer_choices);
     if (default_idx >= 0) choice_dlg.SetSelection(default_idx);
     if (choice_dlg.ShowModal() != wxID_OK) return;
 
     int printer_id = m_printers[choice_dlg.GetSelection()].id;
 
-    wxTextEntryDialog hour_dlg(this, K("예상 출력 시간 (시간 단위)"), K("예상 시간"), wxT("4.0"));
+    wxTextEntryDialog hour_dlg(this, K("Estimated print time (hours)"), K("Estimated time"), wxT("4.0"));
     if (hour_dlg.ShowModal() != wxID_OK) return;
 
     double hours = 4.0;
     hour_dlg.GetValue().ToDouble(&hours);
     if (hours <= 0) hours = 4.0;
 
-    m_status_label->SetLabel(K("출력 중으로 바꾸는 중…"));
+    m_status_label->SetLabel(K("Marking as printing…"));
 
     CBGPUApiClient::instance().start_print_job(job->id, printer_id, hours, [this](bool success, const std::string& msg) {
         wxTheApp->CallAfter([this, success, msg]() {
-            m_last_msg = success ? K("출력 중으로 표시했어요") : K("출력 시작에 실패했어요");
-            if (!success) wxMessageBox(U(msg), K("출력 시작 실패"), wxOK | wxICON_ERROR);
+            m_last_msg = success ? K("Marked as printing") : K("Could not start printing");
+            if (!success) wxMessageBox(U(msg), K("Could not start"), wxOK | wxICON_ERROR);
             refresh_data();
         });
     });
@@ -584,22 +584,22 @@ void CBGPUPage::ask_printer_and_start(std::shared_ptr<CBGPUPrintJob> job) {
 void CBGPUPage::on_plate_done_clicked(wxCommandEvent&) {
     auto job = get_selected_job();
     if (!job) {
-        wxMessageBox(K("먼저 출력 중인 신청을 선택해 주세요."), K("알림"), wxOK | wxICON_WARNING);
+        wxMessageBox(K("Select a printing request first."), K("Notice"), wxOK | wxICON_WARNING);
         return;
     }
 
     int completed = job->plates_completed + 1;
-    wxString prompt = wxString::Format(K("플레이트 %d / %d 출력이 끝났나요?"), completed, job->plate_count);
-    if (wxMessageBox(prompt, K("플레이트 완료"), wxYES_NO | wxICON_QUESTION) != wxYES) {
+    wxString prompt = wxString::Format(K("Is plate %d / %d finished?"), completed, job->plate_count);
+    if (wxMessageBox(prompt, K("Plate done"), wxYES_NO | wxICON_QUESTION) != wxYES) {
         return;
     }
 
-    m_status_label->SetLabel(K("저장하는 중…"));
+    m_status_label->SetLabel(K("Saving…"));
 
     CBGPUApiClient::instance().complete_plate(*job, job->printer_id, [this](bool success, const std::string& msg) {
         wxTheApp->CallAfter([this, success, msg]() {
-            m_last_msg = success ? K("플레이트 완료를 기록했어요") : U(msg);
-            if (!success) wxMessageBox(U(msg), K("오류"), wxOK | wxICON_ERROR);
+            m_last_msg = success ? K("Plate completion recorded") : U(msg);
+            if (!success) wxMessageBox(U(msg), K("Error"), wxOK | wxICON_ERROR);
             refresh_data();
         });
     });
@@ -608,24 +608,24 @@ void CBGPUPage::on_plate_done_clicked(wxCommandEvent&) {
 void CBGPUPage::on_fail_requeue_clicked(wxCommandEvent&) {
     auto job = get_selected_job();
     if (!job) {
-        wxMessageBox(K("먼저 실패한 신청을 선택해 주세요."), K("알림"), wxOK | wxICON_WARNING);
+        wxMessageBox(K("Select the failed request first."), K("Notice"), wxOK | wxICON_WARNING);
         return;
     }
 
     wxString confirm_msg = wxString::Format(
-        K("'%s' 출력이 실패했나요?\n\n이 신청은 대기열로 돌아가고, 프린터 #%d는 다시 '대기' 상태가 돼요."),
+        K("Did '%s' fail?\n\nThe request goes back to the queue and printer #%d becomes idle again."),
         U(job->file_name), job->printer_id);
 
-    if (wxMessageBox(confirm_msg, K("실패 · 대기열로 되돌리기"), wxYES_NO | wxICON_WARNING) != wxYES) {
+    if (wxMessageBox(confirm_msg, K("Failed · Return to queue"), wxYES_NO | wxICON_WARNING) != wxYES) {
         return;
     }
 
-    m_status_label->SetLabel(K("대기열로 되돌리는 중…"));
+    m_status_label->SetLabel(K("Returning to queue…"));
 
     CBGPUApiClient::instance().fail_and_requeue_job(*job, job->printer_id, [this](bool success, const std::string& msg) {
         wxTheApp->CallAfter([this, success, msg]() {
-            if (success) m_last_msg = K("대기열로 되돌리고 프린터를 비웠어요");
-            else wxMessageBox(U(msg), K("되돌리지 못했어요"), wxOK | wxICON_ERROR);
+            if (success) m_last_msg = K("Returned to queue and freed the printer");
+            else wxMessageBox(U(msg), K("Could not return to queue"), wxOK | wxICON_ERROR);
             refresh_data();
         });
     });

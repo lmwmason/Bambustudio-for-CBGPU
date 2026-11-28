@@ -333,10 +333,10 @@ void CBGPUApiClient::download_job_file(const CBGPUPrintJob& job, ProgressCallbac
         }
     });
 
-    http.on_error([callback](std::string body, std::string error, unsigned status) {
+    http.on_error([callback, key = job.file_path, uid = CBGPUConfig::instance().user_id](std::string body, std::string error, unsigned status) {
         if (status == 404 && body.find("FILE_NOT_AVAILABLE") != std::string::npos) {
             // The gateway answers 404 both for "no such file" and "not allowed" on purpose.
-            if (callback) callback(false, "", "The server says this file is not available to your account (it may not exist, or this request is assigned to another manager).");
+            if (callback) callback(false, "", "The server refused this file (FILE_NOT_AVAILABLE): it is missing, or the server does not allow your account to read it.\nFile key: " + key + "\nSigned-in user id: " + uid);
             return;
         }
         if (callback) callback(false, "", err_text(status, error, body));

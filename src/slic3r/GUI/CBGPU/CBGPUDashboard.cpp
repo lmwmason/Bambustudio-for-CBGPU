@@ -31,10 +31,10 @@ CBGPUDashboard::CBGPUDashboard(wxWindow* parent, std::function<void()> on_open_m
     // Header
     wxBoxSizer* head = new wxBoxSizer(wxHORIZONTAL);
     wxBoxSizer* titles = new wxBoxSizer(wxVERTICAL);
-    titles->Add(text(this, K("CBGPU 3D 프린팅"), Label::Head_24, kInk, kBg));
-    m_subtitle = text(this, K("불러오는 중…"), Label::Body_13, over(kInk, 158, kBg), kBg);
+    titles->Add(text(this, K("CBGPU 3D Printing"), Label::Head_24, kInk, kBg));
+    m_subtitle = text(this, K("Loading…"), Label::Body_13, over(kInk, 158, kBg), kBg);
     titles->Add(m_subtitle, 0, wxTOP, 4);
-    auto* open = new CgButton(this, wxID_ANY, K("프린팅 관리 열기"), CgButton::Primary);
+    auto* open = new CgButton(this, wxID_ANY, K("Open Print Manager"), CgButton::Primary);
     open->Bind(wxEVT_BUTTON, [this](wxCommandEvent&) { if (m_on_open) m_on_open(); });
     head->Add(titles, 1, wxALIGN_CENTER_VERTICAL);
     head->Add(open, 0, wxALIGN_CENTER_VERTICAL);
@@ -42,21 +42,21 @@ CBGPUDashboard::CBGPUDashboard(wxWindow* parent, std::function<void()> on_open_m
 
     // Summary tiles
     wxBoxSizer* tiles = new wxBoxSizer(wxHORIZONTAL);
-    m_waiting = make_tile(this, tiles, K("대기"));
-    m_printing = make_tile(this, tiles, K("출력 중"));
-    m_done_today = make_tile(this, tiles, K("오늘 완료"));
-    m_idle = make_tile(this, tiles, K("쉬는 프린터"));
+    m_waiting = make_tile(this, tiles, K("Waiting"));
+    m_printing = make_tile(this, tiles, K("Printing"));
+    m_done_today = make_tile(this, tiles, K("Done today"));
+    m_idle = make_tile(this, tiles, K("Idle printers"));
     root->Add(tiles, 0, wxEXPAND | wxLEFT | wxRIGHT | wxBOTTOM, 24);
 
     // Printers
-    root->Add(text(this, K("프린터"), Label::Head_16, kInk, kBg), 0, wxLEFT | wxRIGHT | wxBOTTOM, 24);
+    root->Add(text(this, K("Printers"), Label::Head_16, kInk, kBg), 0, wxLEFT | wxRIGHT | wxBOTTOM, 24);
     m_printer_panel = new wxPanel(this, wxID_ANY);
     m_printer_panel->SetBackgroundColour(kBg);
     m_printer_panel->SetSizer(new wxWrapSizer(wxHORIZONTAL));
     root->Add(m_printer_panel, 0, wxEXPAND | wxLEFT | wxRIGHT | wxBOTTOM, 24);
 
     // Next in queue
-    root->Add(text(this, K("다음 순서"), Label::Head_16, kInk, kBg), 0, wxLEFT | wxRIGHT | wxBOTTOM, 24);
+    root->Add(text(this, K("Up next"), Label::Head_16, kInk, kBg), 0, wxLEFT | wxRIGHT | wxBOTTOM, 24);
     m_queue_panel = new wxPanel(this, wxID_ANY);
     m_queue_panel->SetBackgroundColour(kBg);
     m_queue_panel->SetSizer(new wxBoxSizer(wxVERTICAL));
@@ -88,10 +88,10 @@ void CBGPUDashboard::update(const std::vector<CBGPUPrintJob>& jobs, const std::v
     };
 
     if (!logged_in) {
-        m_subtitle->SetLabel(K("로그인하면 나에게 온 프린팅 현황이 보여요."));
+        m_subtitle->SetLabel(K("Sign in to see the print requests assigned to you."));
         for (auto* t : {m_waiting, m_printing, m_done_today, m_idle}) t->SetLabel(wxT("-"));
-        empty_note(m_printer_panel, K("로그인이 필요해요."));
-        empty_note(m_queue_panel, K("'프린팅 관리 열기'에서 로그인해 주세요."));
+        empty_note(m_printer_panel, K("Sign-in required."));
+        empty_note(m_queue_panel, K("Sign in from 'Open Print Manager'."));
         Layout();
         Thaw();
         return;
@@ -107,7 +107,7 @@ void CBGPUDashboard::update(const std::vector<CBGPUPrintJob>& jobs, const std::v
     }
     for (const auto& p : printers) idle += (p.status == "idle");
 
-    m_subtitle->SetLabel(wxString::Format(K("%s 기준"), wxDateTime::Now().FormatTime()));
+    m_subtitle->SetLabel(wxString::Format(K("As of %s"), wxDateTime::Now().FormatTime()));
     m_waiting->SetLabel(wxString::Format(wxT("%d"), waiting));
     m_printing->SetLabel(wxString::Format(wxT("%d"), printing));
     m_done_today->SetLabel(wxString::Format(wxT("%d"), done_today));
@@ -115,20 +115,20 @@ void CBGPUDashboard::update(const std::vector<CBGPUPrintJob>& jobs, const std::v
 
     // Printer cards
     wxSizer* grid = m_printer_panel->GetSizer();
-    if (printers.empty()) empty_note(m_printer_panel, K("프린터 정보가 없어요."));
+    if (printers.empty()) empty_note(m_printer_panel, K("No printer info."));
     for (const auto& p : printers) {
         auto* card = new CgCard(m_printer_panel, kTile2);
         card->SetMinSize(wxSize(230, -1));
         wxColour sc = status_color(p.status);
 
-        wxString detail = K("비어 있어요");
+        wxString detail = K("Idle");
         if (p.status == "printing" || p.status == "done") {
             detail = U(p.current_job_id.substr(0, 8));
             for (const auto& j : jobs)
                 if (j.id == p.current_job_id) { detail = U(j.file_name); break; }
-            if (!p.estimated_end_at.empty()) detail += K("\n예상 ") + format_time(p.estimated_end_at);
+            if (!p.estimated_end_at.empty()) detail += K("\nEst. ") + format_time(p.estimated_end_at);
         } else if (p.status == "maintenance") {
-            detail = K("점검 중");
+            detail = K("Maintenance");
         }
 
         auto* cs = new wxBoxSizer(wxVERTICAL);
@@ -141,21 +141,21 @@ void CBGPUDashboard::update(const std::vector<CBGPUPrintJob>& jobs, const std::v
 
     // Oldest waiting requests first: that is the order they should be printed in.
     std::sort(queue.begin(), queue.end(), [](const CBGPUPrintJob* a, const CBGPUPrintJob* b) { return a->created_at < b->created_at; });
-    if (queue.empty()) empty_note(m_queue_panel, K("기다리는 신청이 없어요. 수고하셨어요!"));
+    if (queue.empty()) empty_note(m_queue_panel, K("No requests waiting. Nice work!"));
     for (size_t i = 0; i < queue.size() && i < 6; ++i) {
         const auto* j = queue[i];
         auto* row = new CgCard(m_queue_panel);
         auto* rs = new wxBoxSizer(wxHORIZONTAL);
         rs->Add(text(row, wxString::Format(wxT("%zu"), i + 1), Label::Head_14, kAccent, kTile), 0, wxALIGN_CENTER_VERTICAL | wxLEFT, 16);
         rs->Add(text(row, U(j->file_name.empty() ? j->id.substr(0, 8) : j->file_name), Label::Head_14, kInk, kTile), 1, wxALIGN_CENTER_VERTICAL | wxLEFT, 16);
-        rs->Add(text(row, U(j->material + (j->color.empty() ? "" : " / " + j->color)) + wxString::Format(K("  ·  플레이트 %d"), j->plate_count), Label::Body_12, kT60, kTile), 0, wxALIGN_CENTER_VERTICAL | wxLEFT, 16);
+        rs->Add(text(row, U(j->material + (j->color.empty() ? "" : " / " + j->color)) + wxString::Format(K("  ·  Plate %d"), j->plate_count), Label::Body_12, kT60, kTile), 0, wxALIGN_CENTER_VERTICAL | wxLEFT, 16);
         rs->Add(text(row, U(j->user_email), Label::Body_12, kT60, kTile), 0, wxALIGN_CENTER_VERTICAL | wxLEFT | wxRIGHT, 16);
         auto* pad = new wxBoxSizer(wxVERTICAL);
         pad->Add(rs, 1, wxEXPAND | wxTOP | wxBOTTOM, 16);
         row->SetSizer(pad);
         m_queue_panel->GetSizer()->Add(row, 0, wxEXPAND | wxBOTTOM, 8);
     }
-    if (queue.size() > 6) empty_note(m_queue_panel, wxString::Format(K("그 밖에 %zu건"), queue.size() - 6));
+    if (queue.size() > 6) empty_note(m_queue_panel, wxString::Format(K("%zu more"), queue.size() - 6));
 
     Layout();
     Thaw();

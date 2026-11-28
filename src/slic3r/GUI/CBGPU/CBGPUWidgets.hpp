@@ -39,7 +39,7 @@ private:
     wxString m_label; Kind m_kind; int m_height; bool m_hover{false}, m_down{false};
 };
 
-// Segmented pill tabs ("대기 3", "출력 중 1", ...).
+// Segmented pill tabs ("Waiting 3", "Printing 1", ...).
 class CgTabs : public wxControl {
 public:
     CgTabs(wxWindow* parent, const std::vector<wxString>& labels);

@@ -29,12 +29,12 @@ wxString format_time(const std::string& iso) {
 }
 
 wxString status_label_ko(const std::string& s) {
-    if (s == "pending") return wxString::FromUTF8("신청");
-    if (s == "accepted") return wxString::FromUTF8("접수");
-    if (s == "printing") return wxString::FromUTF8("출력 중");
-    if (s == "done") return wxString::FromUTF8("완료");
-    if (s == "idle") return wxString::FromUTF8("대기");
-    if (s == "maintenance") return wxString::FromUTF8("점검");
+    if (s == "pending") return wxString::FromUTF8("Requested");
+    if (s == "accepted") return wxString::FromUTF8("Accepted");
+    if (s == "printing") return wxString::FromUTF8("Printing");
+    if (s == "done") return wxString::FromUTF8("Done");
+    if (s == "idle") return wxString::FromUTF8("Idle");
+    if (s == "maintenance") return wxString::FromUTF8("Maintenance");
     return wxString::FromUTF8(s.c_str());
 }
 wxColour status_color(const std::string& s) {
